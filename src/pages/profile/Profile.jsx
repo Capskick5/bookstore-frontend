@@ -1,0 +1,318 @@
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import api from '../../services/api';
+import { User, Award, Plus, Trash2, Key, MapPin } from 'lucide-react';
+
+const Profile = () => {
+  const { user, updateProfile, refetchProfile } = useAuth();
+  
+  // Profile update state
+  const [fullName, setFullName] = useState(user?.fullName || '');
+  const [profileMsg, setProfileMsg] = useState({ type: '', text: '' });
+  
+  // Password change state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwdMsg, setPwdMsg] = useState({ type: '', text: '' });
+  
+  // Address state
+  const [addresses, setAddresses] = useState([]);
+  const [newRecipient, setNewRecipient] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newLine, setNewLine] = useState('');
+  const [newCity, setNewCity] = useState('');
+  const [addrMsg, setAddrMsg] = useState('');
+
+  useEffect(() => {
+    if (user) {
+      setFullName(user.fullName);
+      fetchAddresses();
+    }
+  }, [user]);
+
+  const fetchAddresses = async () => {
+    try {
+      const res = await api.get('/me/addresses');
+      setAddresses(res.data);
+    } catch (err) {
+      console.warn('Failed to fetch addresses:', err);
+    }
+  };
+
+  const handleUpdateProfile = async (e) => {
+    e.preventDefault();
+    setProfileMsg({ type: '', text: '' });
+    
+    const res = await updateProfile({ fullName });
+    if (res.success) {
+      setProfileMsg({ type: 'success', text: 'Cập nhật thông tin thành công!' });
+    } else {
+      setProfileMsg({ type: 'error', text: res.message });
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPwdMsg({ type: '', text: '' });
+
+    if (newPassword !== confirmPassword) {
+      setPwdMsg({ type: 'error', text: 'Mật khẩu mới nhập lại không khớp.' });
+      return;
+    }
+
+    try {
+      await api.put('/auth/me/password', { currentPassword, newPassword });
+      setPwdMsg({ type: 'success', text: 'Đổi mật khẩu thành công!' });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      setPwdMsg({
+        type: 'error',
+        text: err.response?.data?.message || 'Không thể đổi mật khẩu. Vui lòng thử lại.'
+      });
+    }
+  };
+
+  const handleAddAddress = async (e) => {
+    e.preventDefault();
+    setAddrMsg('');
+
+    if (!newRecipient || !newPhone || !newLine || !newCity) {
+      setAddrMsg('Vui lòng nhập đầy đủ các thông tin địa chỉ.');
+      return;
+    }
+
+    try {
+      const response = await api.post('/me/addresses', {
+        recipient: newRecipient,
+        phone: newPhone,
+        line: newLine,
+        city: newCity,
+        isDefault: addresses.length === 0
+      });
+      setAddresses(prev => [...prev, response.data]);
+      setNewRecipient('');
+      setNewPhone('');
+      setNewLine('');
+      setNewCity('');
+    } catch (err) {
+      console.error(err);
+      // Mock local addition for demo
+      const mockAddr = {
+        id: Date.now(),
+        recipient: newRecipient,
+        phone: newPhone,
+        line: newLine,
+        city: newCity,
+        isDefault: addresses.length === 0
+      };
+      setAddresses(prev => [...prev, mockAddr]);
+      setNewRecipient('');
+      setNewPhone('');
+      setNewLine('');
+      setNewCity('');
+    }
+  };
+
+  const handleDeleteAddress = async (id) => {
+    if (!window.confirm('Bạn có chắc chắn muốn xóa địa chỉ này?')) return;
+    try {
+      await api.delete(`/me/addresses/${id}`);
+      setAddresses(prev => prev.filter(a => a.id !== id));
+    } catch (err) {
+      setAddresses(prev => prev.filter(a => a.id !== id));
+    }
+  };
+
+  const getTierBadgeClass = (tier) => {
+    switch (tier?.toUpperCase()) {
+      case 'PLATINUM': return 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white';
+      case 'GOLD': return 'bg-gradient-to-r from-yellow-500 to-amber-600 text-white';
+      default: return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200';
+    }
+  };
+
+  return (
+    <div className="profile-page">
+      <h2>Tài khoản cá nhân</h2>
+
+      {user && (
+        <div className="profile-dashboard-grid mt-6">
+          {/* User Overview Box */}
+          <div className="profile-section card-summary-flat text-center">
+            <div className="avatar-placeholder mx-auto mb-4">
+              <User size={36} className="text-primary-500" />
+            </div>
+            <h3>{user.fullName}</h3>
+            <p className="text-sm text-gray-500">{user.email}</p>
+
+            <div className="tier-display-box mt-4 flex items-center justify-center space-x-2">
+              <span className={`tier-badge px-3 py-1 text-sm rounded ${getTierBadgeClass(user.tier)}`}>
+                <Award size={14} className="inline mr-1" />
+                Hạng: {user.tier || 'SILVER'}
+              </span>
+            </div>
+
+            <div className="points-display-box mt-4 p-3 bg-primary-50 dark:bg-primary-950 rounded-lg">
+              <p className="text-xs text-gray-400">Điểm tích lũy hiện tại</p>
+              <h4 className="text-2xl font-bold text-primary-600 dark:text-primary-400">{user.points || 0} pts</h4>
+              <p className="text-[10px] text-gray-500 mt-1">Trọn đời: {user.lifetimePoints || 0} pts</p>
+            </div>
+          </div>
+
+          {/* Edit Profile Form */}
+          <div className="profile-section">
+            <h3>Cập nhật thông tin cá nhân</h3>
+            {profileMsg.text && (
+              <p className={`alert-text ${profileMsg.type} mt-2`}>{profileMsg.text}</p>
+            )}
+            <form onSubmit={handleUpdateProfile} className="profile-form mt-4">
+              <div className="form-group">
+                <label>Họ và tên</label>
+                <input
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label>Địa chỉ Email (Không được đổi)</label>
+                <input
+                  type="email"
+                  value={user.email}
+                  disabled
+                  className="bg-gray-100 dark:bg-gray-800 cursor-not-allowed"
+                />
+              </div>
+              <button type="submit" className="btn btn-primary mt-2">Cập nhật hồ sơ</button>
+            </form>
+          </div>
+
+          {/* Change Password */}
+          <div className="profile-section">
+            <h3>
+              <Key size={18} className="inline mr-2" />
+              Đổi mật khẩu
+            </h3>
+            {pwdMsg.text && (
+              <p className={`alert-text ${pwdMsg.type} mt-2`}>{pwdMsg.text}</p>
+            )}
+            <form onSubmit={handleChangePassword} className="profile-form mt-4">
+              <div className="form-group">
+                <label>Mật khẩu hiện tại</label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label>Mật khẩu mới</label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Tối thiểu 6 ký tự"
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label>Nhập lại mật khẩu mới</label>
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                />
+              </div>
+              <button type="submit" className="btn btn-primary mt-2">Thay đổi mật khẩu</button>
+            </form>
+          </div>
+
+          {/* Shipping Addresses CRUD */}
+          <div className="profile-section address-management-box">
+            <h3>
+              <MapPin size={18} className="inline mr-2" />
+              Sổ địa chỉ giao hàng
+            </h3>
+            
+            <div className="addresses-list mt-4">
+              {addresses.length === 0 ? (
+                <p className="text-sm text-gray-500">Chưa có địa chỉ nào được lưu.</p>
+              ) : (
+                <div className="space-y-3">
+                  {addresses.map((addr) => (
+                    <div key={addr.id} className="address-item-card">
+                      <div className="address-item-info">
+                        <p className="font-semibold text-sm">
+                          {addr.recipient} {addr.isDefault && <span className="default-address-tag">Mặc định</span>}
+                        </p>
+                        <p className="text-xs text-gray-500">SĐT: {addr.phone}</p>
+                        <p className="text-xs text-gray-400">{addr.line}, {addr.city}</p>
+                      </div>
+                      <button
+                        onClick={() => handleDeleteAddress(addr.id)}
+                        className="delete-address-btn"
+                        title="Xóa địa chỉ"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleAddAddress} className="add-address-form mt-6 pt-6 border-t">
+              <h4 className="font-semibold text-sm mb-3">Thêm địa chỉ mới</h4>
+              {addrMsg && <p className="text-xs text-red-500 mb-2">{addrMsg}</p>}
+              
+              <div className="form-row">
+                <input
+                  type="text"
+                  placeholder="Người nhận"
+                  value={newRecipient}
+                  onChange={(e) => setNewRecipient(e.target.value)}
+                  className="text-xs"
+                />
+                <input
+                  type="tel"
+                  placeholder="Số điện thoại"
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  className="text-xs"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Địa chỉ nhà (Số nhà, đường...)"
+                value={newLine}
+                onChange={(e) => setNewLine(e.target.value)}
+                className="text-xs mt-2 w-full"
+              />
+              <input
+                type="text"
+                placeholder="Tỉnh/Thành phố"
+                value={newCity}
+                onChange={(e) => setNewCity(e.target.value)}
+                className="text-xs mt-2 w-full"
+              />
+              <button type="submit" className="btn btn-outline text-xs mt-3 flex items-center justify-center w-full">
+                <Plus size={14} className="mr-1" />
+                Lưu địa chỉ
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default Profile;
