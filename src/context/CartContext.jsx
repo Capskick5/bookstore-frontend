@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
 import { useAuth } from './AuthContext';
 
@@ -32,7 +32,7 @@ export const CartProvider = ({ children }) => {
         try {
           const parsed = JSON.parse(guestCartData);
           setCart(parsed);
-        } catch (e) {
+        } catch {
           localStorage.removeItem('guestCart');
           setCart({ items: [], subtotal: 0 });
         }
@@ -119,7 +119,7 @@ export const CartProvider = ({ children }) => {
     }
   };
 
-  const updateQuantity = async (itemId, quantity, bookId) => {
+  const updateQuantity = async (itemId, quantity) => {
     setLoading(true);
     if (isAuthenticated) {
       try {
@@ -148,7 +148,7 @@ export const CartProvider = ({ children }) => {
     }
   };
 
-  const removeFromCart = async (itemId, bookId) => {
+  const removeFromCart = async (itemId) => {
     setLoading(true);
     if (isAuthenticated) {
       try {

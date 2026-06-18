@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
-import { Ticket, CreditCard, Sparkles, Check } from 'lucide-react';
+import { Ticket, Check } from 'lucide-react';
 
 const Checkout = () => {
   const { cart, clearCart } = useCart();
@@ -31,7 +31,7 @@ const Checkout = () => {
     if (user) {
       setRecipient(user.fullName || '');
       // Fetch user shipping addresses if available
-      api.get('/me/addresses')
+      api.get('/auth/me/addresses')
         .then(res => {
           const defaultAddr = res.data.find(a => a.isDefault) || res.data[0];
           if (defaultAddr) {

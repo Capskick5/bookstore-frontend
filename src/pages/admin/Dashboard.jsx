@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../../services/api';
-import { LayoutDashboard, BookOpen, Layers, Users, ShoppingBag, Percent, Sparkles, RefreshCw } from 'lucide-react';
+import { LayoutDashboard, BookOpen, Layers, Users, ShoppingBag, Sparkles, RefreshCw } from 'lucide-react';
 
 const Dashboard = () => {
   const [stats, setStats] = useState({
@@ -75,6 +75,12 @@ const Dashboard = () => {
           <span>{reindexStatus === 'RUNNING' ? 'Đang Reindexing...' : 'Kích hoạt Reindex RAG'}</span>
         </button>
       </div>
+
+      {loading && (
+        <div className="bg-blue-50 text-blue-800 border border-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-900 p-3 rounded-lg mb-6 text-sm">
+          Đang tải số liệu dashboard...
+        </div>
+      )}
 
       {reindexStatus === 'SUCCESS' && (
         <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-900 p-3 rounded-lg mb-6 flex items-center space-x-2 text-sm">

@@ -1,6 +1,23 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_URL ||
+  'http://localhost:8080/api';
+
+const unwrapApiResponse = (payload) => {
+  if (
+    payload &&
+    typeof payload === 'object' &&
+    Object.prototype.hasOwnProperty.call(payload, 'data') &&
+    Object.prototype.hasOwnProperty.call(payload, 'code') &&
+    Object.prototype.hasOwnProperty.call(payload, 'message')
+  ) {
+    return payload.data;
+  }
+
+  return payload;
+};
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -39,7 +56,10 @@ const processQueue = (error, token = null) => {
 };
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    response.data = unwrapApiResponse(response.data);
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
 
@@ -78,7 +98,8 @@ api.interceptors.response.use(
           refreshToken: refreshToken,
         });
 
-        const { accessToken: newAccessToken, refreshToken: newRefreshToken } = response.data;
+        const tokenData = unwrapApiResponse(response.data);
+        const { accessToken: newAccessToken, refreshToken: newRefreshToken } = tokenData;
 
         localStorage.setItem('accessToken', newAccessToken);
         if (newRefreshToken) {

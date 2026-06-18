@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../../services/api';
-import { Calendar, Trash2, ShieldAlert, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Calendar, Trash2 } from 'lucide-react';
 
 const MOCK_ORDERS = [
   {

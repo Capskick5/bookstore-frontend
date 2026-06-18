@@ -1,16 +1,35 @@
-# React + Vite
+# BookVerse Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React/Vite frontend cho BookVerse. Backend Spring Boot chạy riêng ở `../backend/bookstore` và expose API dưới prefix `/api`.
 
-Currently, two official plugins are available:
+## Chay local
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+cp .env.example .env
+npm run dev
+```
 
-## React Compiler
+Mac/Linux va Windows PowerShell deu dung duoc luong tren. Neu backend khong chay o port 8080, sua:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```env
+VITE_API_BASE_URL=http://localhost:8080/api
+```
 
-## Expanding the ESLint configuration
+## Lenh kiem tra
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```bash
+npm run lint
+npm run build
+```
+
+## Quy uoc API
+
+- Goi API qua `src/services/api.js`, khong tao axios rieng trong page.
+- Page chi goi path sau `/api`, vi `VITE_API_BASE_URL` da co `/api`.
+- Backend tra `{ code, message, data }`; API client da tu boc `data`.
+- Neu can endpoint moi, doi chieu Swagger backend truoc khi code FE.
+
+## Plan frontend
+
+Xem `docs/FRONTEND-TEAM-PLAN.md`.

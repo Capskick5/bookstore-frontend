@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 import { User, Award, Plus, Trash2, Key, MapPin } from 'lucide-react';
 
 const Profile = () => {
-  const { user, updateProfile, refetchProfile } = useAuth();
+  const { user, updateProfile } = useAuth();
   
   // Profile update state
   const [fullName, setFullName] = useState(user?.fullName || '');
@@ -33,7 +33,7 @@ const Profile = () => {
 
   const fetchAddresses = async () => {
     try {
-      const res = await api.get('/me/addresses');
+      const res = await api.get('/auth/me/addresses');
       setAddresses(res.data);
     } catch (err) {
       console.warn('Failed to fetch addresses:', err);
@@ -85,7 +85,7 @@ const Profile = () => {
     }
 
     try {
-      const response = await api.post('/me/addresses', {
+      const response = await api.post('/auth/me/addresses', {
         recipient: newRecipient,
         phone: newPhone,
         line: newLine,
@@ -119,9 +119,9 @@ const Profile = () => {
   const handleDeleteAddress = async (id) => {
     if (!window.confirm('Bạn có chắc chắn muốn xóa địa chỉ này?')) return;
     try {
-      await api.delete(`/me/addresses/${id}`);
+      await api.delete(`/auth/me/addresses/${id}`);
       setAddresses(prev => prev.filter(a => a.id !== id));
-    } catch (err) {
+    } catch {
       setAddresses(prev => prev.filter(a => a.id !== id));
     }
   };

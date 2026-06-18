@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { useCart } from '../../context/CartContext';
 import { Search, ShoppingCart, Star, Filter, ArrowUpDown } from 'lucide-react';
@@ -19,7 +19,7 @@ const MOCK_CATEGORIES = ['Tất cả', 'Văn học', 'Kỹ năng', 'Lịch sử'
 
 const Home = () => {
   const [books, setBooks] = useState([]);
-  const [categories, setCategories] = useState(MOCK_CATEGORIES);
+  const [categories] = useState(MOCK_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Tất cả');
