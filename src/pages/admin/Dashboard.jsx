@@ -1,7 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { LayoutDashboard, BookOpen, Layers, Users, ShoppingBag, Sparkles, RefreshCw } from 'lucide-react';
+
+const REINDEX_POLL_MS = 3000;
+
+const mapTaskStatus = (status) => {
+  switch (status) {
+    case 'PENDING':
+    case 'RUNNING':
+      return 'RUNNING';
+    case 'COMPLETED':
+      return 'SUCCESS';
+    case 'FAILED':
+      return 'FAILED';
+    default:
+      return 'IDLE';
+  }
+};
 
 const Dashboard = () => {
   const [stats, setStats] = useState({
@@ -12,9 +28,11 @@ const Dashboard = () => {
     totalRevenue: 0,
     topBooks: [],
   });
-  
+
   const [reindexing, setReindexing] = useState(false);
-  const [reindexStatus, setReindexStatus] = useState('IDLE'); // IDLE, RUNNING, SUCCESS, FAILED
+  const [reindexStatus, setReindexStatus] = useState('IDLE');
+  const [reindexError, setReindexError] = useState('');
+  const [lastIndexedAt, setLastIndexedAt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [statsError, setStatsError] = useState('');
 
@@ -36,22 +54,57 @@ const Dashboard = () => {
     }
   };
 
+  const pollReindexStatus = useCallback(async () => {
+    try {
+      const tasks = await api.get('/admin/ai/reindex/status');
+      const latest = Array.isArray(tasks) ? tasks[0] : null;
+      if (!latest) {
+        return;
+      }
+
+      const mapped = mapTaskStatus(latest.status);
+      setReindexStatus(mapped);
+      if (latest.lastIndexedAt) {
+        setLastIndexedAt(latest.lastIndexedAt);
+      }
+
+      if (mapped === 'SUCCESS' || mapped === 'FAILED') {
+        setReindexing(false);
+      }
+    } catch (err) {
+      console.warn('Failed to poll reindex status:', err);
+      setReindexError('Không thể lấy trạng thái reindex từ backend.');
+      setReindexing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    pollReindexStatus();
+  }, [pollReindexStatus]);
+
+  useEffect(() => {
+    if (!reindexing) {
+      return undefined;
+    }
+
+    const intervalId = setInterval(pollReindexStatus, REINDEX_POLL_MS);
+    return () => clearInterval(intervalId);
+  }, [reindexing, pollReindexStatus]);
+
   const handleReindex = async () => {
     if (reindexing) return;
     setReindexing(true);
     setReindexStatus('RUNNING');
-    
+    setReindexError('');
+
     try {
       await api.post('/admin/ai/reindex');
-      setReindexStatus('SUCCESS');
-      alert('Đã gửi yêu cầu Reindex cơ sở tri thức RAG! Hệ thống đang xử lý bất đồng bộ.');
+      await pollReindexStatus();
     } catch (err) {
-      console.warn('Reindex trigger api error, simulating trigger success locally:', err);
-      // Simulate async index process locally for demo
-      setTimeout(() => {
-        setReindexStatus('SUCCESS');
-        setReindexing(false);
-      }, 3000);
+      console.warn('Reindex trigger failed:', err);
+      setReindexError('Không thể kích hoạt reindex. Vui lòng thử lại sau.');
+      setReindexStatus('FAILED');
+      setReindexing(false);
     }
   };
 
@@ -62,8 +115,7 @@ const Dashboard = () => {
           <h2>Bảng Quản Trị Hệ Thống</h2>
           <p className="text-sm text-gray-500">Quản lý kho hàng, đơn hàng, người dùng và dịch vụ RAG AI</p>
         </div>
-        
-        {/* Trigger reindex */}
+
         <button
           onClick={handleReindex}
           disabled={reindexing}
@@ -86,14 +138,28 @@ const Dashboard = () => {
         </div>
       )}
 
-      {reindexStatus === 'SUCCESS' && (
-        <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-900 p-3 rounded-lg mb-6 flex items-center space-x-2 text-sm">
-          <Sparkles size={16} className="text-emerald-500" />
-          <span>Hệ thống RAG đã được đồng bộ hóa thành công với danh mục sách hiện tại!</span>
+      {reindexError && (
+        <div className="bg-red-50 text-red-800 border border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-900 p-3 rounded-lg mb-6 text-sm">
+          {reindexError}
         </div>
       )}
 
-      {/* Stats Counter Grid */}
+      {reindexStatus === 'SUCCESS' && (
+        <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-900 p-3 rounded-lg mb-6 flex items-center space-x-2 text-sm">
+          <Sparkles size={16} className="text-emerald-500" />
+          <span>
+            Hệ thống RAG đã được đồng bộ hóa thành công
+            {lastIndexedAt ? ` (lần cuối: ${new Date(lastIndexedAt).toLocaleString('vi-VN')})` : ''}.
+          </span>
+        </div>
+      )}
+
+      {reindexStatus === 'FAILED' && !reindexError && (
+        <div className="bg-red-50 text-red-800 border border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-900 p-3 rounded-lg mb-6 text-sm">
+          Reindex thất bại. Kiểm tra dịch vụ RAG và thử lại.
+        </div>
+      )}
+
       <div className="stats-counters-grid">
         <div className="stat-card">
           <div className="stat-card-icon bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
@@ -137,7 +203,6 @@ const Dashboard = () => {
       </div>
 
       <div className="dashboard-charts-grid mt-8">
-        {/* Revenue info */}
         <div className="chart-panel bg-gradient-to-br from-primary-600 to-indigo-700 text-white rounded-xl p-6 relative overflow-hidden">
           <div className="relative z-10">
             <span className="text-xs text-primary-200 uppercase tracking-wider">Tổng doanh thu thực tế</span>
@@ -145,7 +210,7 @@ const Dashboard = () => {
               {stats.totalRevenue.toLocaleString('vi-VN')} đ
             </h3>
             <p className="text-xs text-primary-200 mt-4">* Không tính các đơn hàng có trạng thái ĐÃ HỦY (CANCELLED).</p>
-            
+
             <div className="admin-quick-links mt-6 flex space-x-3">
               <Link to="/admin/catalog" className="btn btn-outline text-white border-white hover:bg-white hover:text-primary-700 text-xs">
                 Quản lý Sách
@@ -163,7 +228,6 @@ const Dashboard = () => {
           </div>
         </div>
 
-        {/* Top-selling table */}
         <div className="chart-panel border rounded-xl p-6 bg-white dark:bg-gray-900">
           <h3 className="font-semibold text-base mb-4">Sách bán chạy nhất (Top 5)</h3>
           <div className="table-wrapper">
