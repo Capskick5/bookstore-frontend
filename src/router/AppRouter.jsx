@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Home from '../pages/catalog/Home';
+import BookDetail from '../pages/catalog/BookDetail';
 import Login from '../pages/auth/Login';
 import Register from '../pages/auth/Register';
 import Cart from '../pages/cart/Cart';
@@ -10,6 +11,7 @@ import OrderHistory from '../pages/orders/OrderHistory';
 import OrderDetail from '../pages/orders/OrderDetail';
 import Dashboard from '../pages/admin/Dashboard';
 import AdminOrders from '../pages/admin/AdminOrders';
+import AdminCatalog from '../pages/admin/AdminCatalog';
 import Layout from '../components/Layout';
 
 // Guard component for logged-in customers
@@ -47,6 +49,7 @@ const AppRouter = () => {
     <Routes>
       {/* Public Pages wrapped in Layout */}
       <Route path="/" element={<Layout><Home /></Layout>} />
+      <Route path="/books/:id" element={<Layout><BookDetail /></Layout>} />
       <Route path="/cart" element={<Layout><Cart /></Layout>} />
       
       {/* Auth Pages (No layout wrapper) */}
@@ -96,6 +99,16 @@ const AppRouter = () => {
       />
 
       {/* Protected Admin Pages wrapped in Layout */}
+      <Route
+        path="/admin/catalog"
+        element={
+          <AdminRoute>
+            <Layout>
+              <AdminCatalog />
+            </Layout>
+          </AdminRoute>
+        }
+      />
       <Route
         path="/admin/orders"
         element={

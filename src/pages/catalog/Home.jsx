@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { useCart } from '../../context/CartContext';
 import { mapBookResponse } from '../../utils/cartHelpers';
@@ -153,18 +154,16 @@ const Home = () => {
         <div className="books-grid">
           {filteredBooks.map((book) => (
             <div key={book.id} className="book-card">
-              <div className="book-card-image">
+              <Link to={`/books/${book.id}`} className="book-card-image">
                 <img
                   src={book.coverUrl || 'https://via.placeholder.com/200x300?text=No+Cover'}
                   alt={book.title}
                 />
                 {book.stock === 0 && <span className="out-of-stock-label">Hết hàng</span>}
-              </div>
+              </Link>
               <div className="book-card-info">
                 <span className="book-category">{book.category?.name || book.category}</span>
-                <h3 className="book-title" title={book.title}>
-                  {book.title}
-                </h3>
+                <h3 className="book-title" title={book.title}><Link to={`/books/${book.id}`}>{book.title}</Link></h3>
                 <p className="book-author">Tác giả: {book.author}</p>
 
                 <div className="book-rating">

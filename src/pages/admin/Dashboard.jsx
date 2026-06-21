@@ -144,9 +144,9 @@ const Dashboard = () => {
             <p className="text-xs text-primary-200 mt-4">* Không tính các đơn hàng có trạng thái ĐÃ HỦY (CANCELLED).</p>
             
             <div className="admin-quick-links mt-6 flex space-x-3">
-              <button onClick={() => alert('Chuyển hướng đến Quản lý Sách')} className="btn btn-outline text-white border-white hover:bg-white hover:text-primary-700 text-xs">
+              <Link to="/admin/catalog" className="btn btn-outline text-white border-white hover:bg-white hover:text-primary-700 text-xs">
                 Quản lý Sách
-              </button>
+              </Link>
               <Link to="/admin/orders" className="btn btn-outline text-white border-white hover:bg-white hover:text-primary-700 text-xs">
                 Quản lý Đơn hàng
               </Link>

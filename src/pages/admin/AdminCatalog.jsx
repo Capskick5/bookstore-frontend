@@ -1,0 +1,243 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Eye, EyeOff, Pencil, Plus, Save } from 'lucide-react';
+import api from '../../services/api';
+import { getApiErrorMessage } from '../../utils/apiError';
+
+const emptyBook = {
+  title: '', author: '', categoryId: '', price: '', originalPrice: '', stock: '',
+  description: '', coverUrl: '', active: true,
+};
+
+const emptyVoucher = {
+  code: '', type: 'FIXED', value: '', minOrder: '0', maxDiscount: '',
+  usageLimit: '', perUserLimit: '1', startsAt: '', endsAt: '', active: true,
+};
+
+const AdminCatalog = () => {
+  const [tab, setTab] = useState('books');
+  const [books, setBooks] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [vouchers, setVouchers] = useState([]);
+  const [categoryName, setCategoryName] = useState('');
+  const [bookForm, setBookForm] = useState(emptyBook);
+  const [editingBookId, setEditingBookId] = useState(null);
+  const [voucherForm, setVoucherForm] = useState(emptyVoucher);
+  const [message, setMessage] = useState({ type: '', text: '' });
+  const [busy, setBusy] = useState(false);
+
+  const loadData = async () => {
+    try {
+      const [bookRes, categoryRes, voucherRes] = await Promise.all([
+        api.get('/admin/books'),
+        api.get('/admin/categories'),
+        api.get('/admin/vouchers'),
+      ]);
+      setBooks(bookRes.data || []);
+      setCategories(categoryRes.data || []);
+      setVouchers(voucherRes.data || []);
+    } catch (error) {
+      setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể tải dữ liệu quản trị.') });
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const notify = (text) => setMessage({ type: 'success', text });
+
+  const submitCategory = async (event) => {
+    event.preventDefault();
+    if (!categoryName.trim()) return;
+    setBusy(true);
+    try {
+      await api.post('/admin/categories', { name: categoryName.trim() });
+      setCategoryName('');
+      notify('Đã tạo danh mục.');
+      await loadData();
+    } catch (error) {
+      setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể tạo danh mục.') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const bookPayload = (form) => ({
+    ...form,
+    categoryId: Number(form.categoryId),
+    price: Number(form.price),
+    originalPrice: form.originalPrice === '' ? null : Number(form.originalPrice),
+    stock: Number(form.stock),
+  });
+
+  const submitBook = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const payload = bookPayload(bookForm);
+      if (editingBookId) {
+        await api.put(`/admin/books/${editingBookId}`, payload);
+        notify('Đã cập nhật sách.');
+      } else {
+        await api.post('/admin/books', payload);
+        notify('Đã tạo sách.');
+      }
+      setBookForm(emptyBook);
+      setEditingBookId(null);
+      await loadData();
+    } catch (error) {
+      setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể lưu sách.') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const editBook = (book) => {
+    setEditingBookId(book.id);
+    setBookForm({
+      title: book.title, author: book.author, categoryId: String(book.category?.id || ''),
+      price: String(book.price), originalPrice: book.originalPrice == null ? '' : String(book.originalPrice),
+      stock: String(book.stock), description: book.description || '', coverUrl: book.coverUrl || '',
+      active: book.active,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const toggleBook = async (book) => {
+    setBusy(true);
+    try {
+      await api.put(`/admin/books/${book.id}`, bookPayload({
+        title: book.title, author: book.author, categoryId: book.category?.id,
+        price: book.price, originalPrice: book.originalPrice, stock: book.stock,
+        description: book.description, coverUrl: book.coverUrl, active: !book.active,
+      }));
+      notify(book.active ? 'Đã ẩn sách khỏi cửa hàng.' : 'Đã hiện lại sách.');
+      await loadData();
+    } catch (error) {
+      setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể đổi trạng thái sách.') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitVoucher = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api.post('/admin/vouchers', {
+        code: voucherForm.code,
+        type: voucherForm.type,
+        value: Number(voucherForm.value),
+        minOrder: Number(voucherForm.minOrder),
+        maxDiscount: voucherForm.maxDiscount === '' ? null : Number(voucherForm.maxDiscount),
+        usageLimit: voucherForm.usageLimit === '' ? null : Number(voucherForm.usageLimit),
+        perUserLimit: Number(voucherForm.perUserLimit),
+        startsAt: voucherForm.startsAt ? new Date(voucherForm.startsAt).toISOString() : null,
+        endsAt: voucherForm.endsAt ? new Date(voucherForm.endsAt).toISOString() : null,
+        active: voucherForm.active,
+      });
+      setVoucherForm(emptyVoucher);
+      notify('Đã tạo voucher.');
+      await loadData();
+    } catch (error) {
+      setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể tạo voucher.') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="admin-catalog-page">
+      <div className="admin-page-heading">
+        <div>
+          <h2>Quản lý cửa hàng</h2>
+          <p>Danh mục, sách và voucher dùng trực tiếp trong luồng demo.</p>
+        </div>
+        <Link to="/admin" className="btn btn-outline btn-sm">Về Dashboard</Link>
+      </div>
+
+      <div className="admin-tabs" role="tablist">
+        {[
+          ['books', 'Sách'], ['categories', 'Danh mục'], ['vouchers', 'Voucher'],
+        ].map(([value, label]) => (
+          <button key={value} type="button" className={tab === value ? 'active' : ''} onClick={() => setTab(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {message.text && <div className={`admin-message ${message.type}`}>{message.text}</div>}
+
+      {tab === 'categories' && (
+        <section className="admin-workspace">
+          <form onSubmit={submitCategory} className="admin-inline-form">
+            <input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="Tên danh mục mới" required />
+            <button className="btn btn-primary" disabled={busy}><Plus size={16} /> Tạo danh mục</button>
+          </form>
+          <div className="admin-list-grid">
+            {categories.map((category) => <div className="admin-list-item" key={category.id}><strong>{category.name}</strong><span>{category.slug}</span></div>)}
+          </div>
+        </section>
+      )}
+
+      {tab === 'books' && (
+        <section className="admin-workspace">
+          <form onSubmit={submitBook} className="admin-form-grid">
+            <input value={bookForm.title} onChange={(e) => setBookForm({ ...bookForm, title: e.target.value })} placeholder="Tên sách" required />
+            <input value={bookForm.author} onChange={(e) => setBookForm({ ...bookForm, author: e.target.value })} placeholder="Tác giả" required />
+            <select value={bookForm.categoryId} onChange={(e) => setBookForm({ ...bookForm, categoryId: e.target.value })} required>
+              <option value="">Chọn danh mục</option>
+              {categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}
+            </select>
+            <input type="number" min="0" value={bookForm.price} onChange={(e) => setBookForm({ ...bookForm, price: e.target.value })} placeholder="Giá bán" required />
+            <input type="number" min="0" value={bookForm.originalPrice} onChange={(e) => setBookForm({ ...bookForm, originalPrice: e.target.value })} placeholder="Giá gốc" />
+            <input type="number" min="0" value={bookForm.stock} onChange={(e) => setBookForm({ ...bookForm, stock: e.target.value })} placeholder="Tồn kho" required />
+            <input value={bookForm.coverUrl} onChange={(e) => setBookForm({ ...bookForm, coverUrl: e.target.value })} placeholder="URL ảnh bìa" />
+            <textarea value={bookForm.description} onChange={(e) => setBookForm({ ...bookForm, description: e.target.value })} placeholder="Mô tả sách" />
+            <div className="admin-form-actions">
+              <button className="btn btn-primary" disabled={busy}><Save size={16} /> {editingBookId ? 'Lưu thay đổi' : 'Tạo sách'}</button>
+              {editingBookId && <button type="button" className="btn btn-outline" onClick={() => { setBookForm(emptyBook); setEditingBookId(null); }}>Hủy sửa</button>}
+            </div>
+          </form>
+
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead><tr><th>Sách</th><th>Danh mục</th><th>Giá</th><th>Kho</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+              <tbody>{books.map((book) => (
+                <tr key={book.id}>
+                  <td><strong>{book.title}</strong><br /><span>{book.author}</span></td>
+                  <td>{book.category?.name}</td><td>{book.price.toLocaleString('vi-VN')} đ</td><td>{book.stock}</td>
+                  <td>{book.active ? 'Đang bán' : 'Đã ẩn'}</td>
+                  <td><div className="admin-row-actions"><button type="button" title="Sửa sách" onClick={() => editBook(book)}><Pencil size={16} /></button><button type="button" title={book.active ? 'Ẩn sách' : 'Hiện sách'} onClick={() => toggleBook(book)}>{book.active ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {tab === 'vouchers' && (
+        <section className="admin-workspace">
+          <form onSubmit={submitVoucher} className="admin-form-grid">
+            <input value={voucherForm.code} onChange={(e) => setVoucherForm({ ...voucherForm, code: e.target.value.toUpperCase() })} placeholder="Mã voucher" required />
+            <select value={voucherForm.type} onChange={(e) => setVoucherForm({ ...voucherForm, type: e.target.value })}><option value="FIXED">Giảm tiền</option><option value="PERCENT">Giảm phần trăm</option><option value="SHIP">Miễn phí ship</option></select>
+            <input type="number" min="0" value={voucherForm.value} onChange={(e) => setVoucherForm({ ...voucherForm, value: e.target.value })} placeholder="Giá trị" required />
+            <input type="number" min="0" value={voucherForm.minOrder} onChange={(e) => setVoucherForm({ ...voucherForm, minOrder: e.target.value })} placeholder="Đơn tối thiểu" required />
+            <input type="number" min="0" value={voucherForm.maxDiscount} onChange={(e) => setVoucherForm({ ...voucherForm, maxDiscount: e.target.value })} placeholder="Giảm tối đa" />
+            <input type="number" min="1" value={voucherForm.usageLimit} onChange={(e) => setVoucherForm({ ...voucherForm, usageLimit: e.target.value })} placeholder="Tổng lượt dùng" />
+            <input type="number" min="1" value={voucherForm.perUserLimit} onChange={(e) => setVoucherForm({ ...voucherForm, perUserLimit: e.target.value })} placeholder="Lượt mỗi khách" required />
+            <input type="datetime-local" value={voucherForm.startsAt} onChange={(e) => setVoucherForm({ ...voucherForm, startsAt: e.target.value })} aria-label="Bắt đầu" />
+            <input type="datetime-local" value={voucherForm.endsAt} onChange={(e) => setVoucherForm({ ...voucherForm, endsAt: e.target.value })} aria-label="Kết thúc" />
+            <div className="admin-form-actions"><button className="btn btn-primary" disabled={busy}><Plus size={16} /> Tạo voucher</button></div>
+          </form>
+          <div className="admin-list-grid">
+            {vouchers.map((voucher) => <div className="admin-list-item" key={voucher.id}><strong>{voucher.code}</strong><span>{voucher.type} · đã dùng {voucher.usedCount}/{voucher.usageLimit ?? '∞'}</span></div>)}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+};
+
+export default AdminCatalog;
