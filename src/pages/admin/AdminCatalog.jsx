@@ -237,6 +237,29 @@ const AdminCatalog = () => {
     }
   };
 
+  const deleteBook = async (book) => {
+    const hasOrders = book.soldCount > 0;
+    const message = hasOrders
+      ? `"${book.title}" đã có trong đơn hàng — hệ thống sẽ ẩn sách (soft-delete). Tiếp tục?`
+      : `Xóa vĩnh viễn "${book.title}"? Hành động này không thể hoàn tác.`;
+    if (!window.confirm(message)) return;
+
+    setBusy(true);
+    try {
+      await api.delete(`/admin/books/${book.id}`);
+      notify(hasOrders ? 'Đã ẩn sách khỏi cửa hàng.' : 'Đã xóa sách.');
+      if (editingBookId === book.id) {
+        setBookForm(emptyBook);
+        setEditingBookId(null);
+      }
+      await loadData();
+    } catch (error) {
+      setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể xóa sách.') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="admin-catalog-page">
       <div className="admin-page-heading">
@@ -333,7 +356,7 @@ const AdminCatalog = () => {
                   <td><strong>{book.title}</strong><br /><span>{book.author}</span></td>
                   <td>{book.category?.name}</td><td>{book.price.toLocaleString('vi-VN')} đ</td><td>{book.stock}</td>
                   <td>{book.active ? 'Đang bán' : 'Đã ẩn'}</td>
-                  <td><div className="admin-row-actions"><button type="button" title="Sửa sách" onClick={() => editBook(book)}><Pencil size={16} /></button><button type="button" title={book.active ? 'Ẩn sách' : 'Hiện sách'} onClick={() => toggleBook(book)}>{book.active ? <EyeOff size={16} /> : <Eye size={16} />}</button></div></td>
+                  <td><div className="admin-row-actions"><button type="button" title="Sửa sách" onClick={() => editBook(book)}><Pencil size={16} /></button><button type="button" title={book.active ? 'Ẩn sách' : 'Hiện sách'} onClick={() => toggleBook(book)}>{book.active ? <EyeOff size={16} /> : <Eye size={16} />}</button><button type="button" title="Xóa sách" onClick={() => deleteBook(book)}><Trash2 size={16} /></button></div></td>
                 </tr>
               ))}</tbody>
             </table>
