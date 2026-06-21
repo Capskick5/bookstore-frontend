@@ -119,6 +119,23 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const uploadAvatar = async (file) => {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const response = await api.post('/auth/me/avatar', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setUser(response.data);
+      return { success: true };
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, 'Không thể tải ảnh đại diện. Kiểm tra Cloudinary hoặc thử lại sau.'),
+      };
+    }
+  };
+
   const value = {
     user,
     loading,
@@ -128,6 +145,7 @@ export const AuthProvider = ({ children }) => {
     register,
     logout,
     updateProfile,
+    uploadAvatar,
     refetchProfile: fetchProfile,
   };
 

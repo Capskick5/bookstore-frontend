@@ -66,7 +66,11 @@ const Navbar = () => {
               </div>
               
               <Link to="/profile" className="profile-icon-btn" title="Hồ sơ cá nhân">
-                <User size={18} />
+                {user.avatarUrl ? (
+                  <img src={user.avatarUrl} alt="" className="navbar-avatar" />
+                ) : (
+                  <User size={18} />
+                )}
               </Link>
 
               <button onClick={handleLogout} className="logout-btn" title="Đăng xuất">

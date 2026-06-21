@@ -22,8 +22,10 @@ const translatePointReason = (reason) => {
 };
 
 const Profile = () => {
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, uploadAvatar } = useAuth();
   const [activeTab, setActiveTab] = useState('account');
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarMsg, setAvatarMsg] = useState({ type: '', text: '' });
   
   // Profile update state
   const [fullName, setFullName] = useState(user?.fullName || '');
@@ -107,6 +109,21 @@ const Profile = () => {
     } else {
       setProfileMsg({ type: 'error', text: res.message });
     }
+  };
+
+  const handleAvatarChange = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setAvatarUploading(true);
+    setAvatarMsg({ type: '', text: '' });
+    const res = await uploadAvatar(file);
+    if (res.success) {
+      setAvatarMsg({ type: 'success', text: 'Đã cập nhật ảnh đại diện.' });
+    } else {
+      setAvatarMsg({ type: 'error', text: res.message });
+    }
+    setAvatarUploading(false);
+    event.target.value = '';
   };
 
   const handleChangePassword = async (e) => {
@@ -347,9 +364,20 @@ const Profile = () => {
           {/* User Overview Box */}
           <div className="profile-section card-summary-flat text-center">
             <div className="avatar-placeholder mx-auto mb-4">
-              <User size={36} className="text-primary-500" />
+              {user.avatarUrl ? (
+                <img src={user.avatarUrl} alt={user.fullName} className="profile-avatar-img" />
+              ) : (
+                <User size={36} className="text-primary-500" />
+              )}
             </div>
-            <h3>{user.fullName}</h3>
+            <label className="btn btn-outline btn-sm avatar-upload-btn">
+              {avatarUploading ? 'Đang tải...' : 'Đổi ảnh đại diện'}
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleAvatarChange} disabled={avatarUploading} hidden />
+            </label>
+            {avatarMsg.text && (
+              <p className={`alert-text ${avatarMsg.type} mt-2 text-xs`}>{avatarMsg.text}</p>
+            )}
+            <h3 className="mt-4">{user.fullName}</h3>
             <p className="text-sm text-gray-500">{user.email}</p>
 
             <div className="tier-display-box mt-4 flex items-center justify-center space-x-2">
