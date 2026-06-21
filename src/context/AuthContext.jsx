@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
+import { getApiErrorMessage } from '../utils/apiError';
+import { getGuestCartItemsForLogin } from '../utils/cartHelpers';
 
 const AuthContext = createContext(null);
 
@@ -7,7 +9,6 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Fetch the current user profile using /auth/me
   const fetchProfile = async () => {
     try {
       const response = await api.get('/auth/me');
@@ -32,7 +33,6 @@ export const AuthProvider = ({ children }) => {
 
     initAuth();
 
-    // Listen to global logout event from response interceptor
     const handleGlobalLogout = () => {
       logout();
     };
@@ -46,12 +46,21 @@ export const AuthProvider = ({ children }) => {
   const login = async (email, password) => {
     setLoading(true);
     try {
-      const response = await api.post('/auth/login', { email, password });
+      const guestCartItems = getGuestCartItemsForLogin();
+      const payload = guestCartItems?.length
+        ? { email, password, guestCartItems }
+        : { email, password };
+
+      const response = await api.post('/auth/login', payload);
       const { accessToken, refreshToken, user: userData } = response.data;
-      
+
       localStorage.setItem('accessToken', accessToken);
       localStorage.setItem('refreshToken', refreshToken);
-      
+
+      if (guestCartItems?.length) {
+        localStorage.removeItem('guestCart');
+      }
+
       if (userData) {
         setUser(userData);
         setLoading(false);
@@ -63,7 +72,7 @@ export const AuthProvider = ({ children }) => {
       setLoading(false);
       return {
         success: false,
-        message: error.response?.data?.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.',
+        message: getApiErrorMessage(error, 'Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.'),
       };
     }
   };
@@ -78,7 +87,7 @@ export const AuthProvider = ({ children }) => {
       setLoading(false);
       return {
         success: false,
-        message: error.response?.data?.message || 'Đăng ký thất bại. Email có thể đã tồn tại.',
+        message: getApiErrorMessage(error, 'Đăng ký thất bại. Email có thể đã tồn tại.'),
       };
     }
   };
@@ -97,7 +106,7 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       return {
         success: false,
-        message: error.response?.data?.message || 'Cập nhật thông tin thất bại.',
+        message: getApiErrorMessage(error, 'Cập nhật thông tin thất bại.'),
       };
     }
   };

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { LayoutDashboard, BookOpen, Layers, Users, ShoppingBag, Sparkles, RefreshCw } from 'lucide-react';
 
@@ -146,9 +147,9 @@ const Dashboard = () => {
               <button onClick={() => alert('Chuyển hướng đến Quản lý Sách')} className="btn btn-outline text-white border-white hover:bg-white hover:text-primary-700 text-xs">
                 Quản lý Sách
               </button>
-              <button onClick={() => alert('Chuyển hướng đến Quản lý Đơn')} className="btn btn-outline text-white border-white hover:bg-white hover:text-primary-700 text-xs">
-                Xem Đơn hàng
-              </button>
+              <Link to="/admin/orders" className="btn btn-outline text-white border-white hover:bg-white hover:text-primary-700 text-xs">
+                Quản lý Đơn hàng
+              </Link>
             </div>
           </div>
           <div className="absolute right-[-20px] bottom-[-20px] opacity-10 text-white pointer-events-none">

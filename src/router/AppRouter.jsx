@@ -7,7 +7,9 @@ import Cart from '../pages/cart/Cart';
 import Checkout from '../pages/cart/Checkout';
 import Profile from '../pages/profile/Profile';
 import OrderHistory from '../pages/orders/OrderHistory';
+import OrderDetail from '../pages/orders/OrderDetail';
 import Dashboard from '../pages/admin/Dashboard';
+import AdminOrders from '../pages/admin/AdminOrders';
 import Layout from '../components/Layout';
 
 // Guard component for logged-in customers
@@ -82,8 +84,28 @@ const AppRouter = () => {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/orders/:id"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <OrderDetail />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
 
       {/* Protected Admin Pages wrapped in Layout */}
+      <Route
+        path="/admin/orders"
+        element={
+          <AdminRoute>
+            <Layout>
+              <AdminOrders />
+            </Layout>
+          </AdminRoute>
+        }
+      />
       <Route
         path="/admin"
         element={

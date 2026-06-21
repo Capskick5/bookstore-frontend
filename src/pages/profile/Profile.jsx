@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
+import { getApiErrorMessage } from '../../utils/apiError';
 import { User, Award, Plus, Trash2, Key, MapPin } from 'lucide-react';
 
 const Profile = () => {
@@ -99,20 +100,7 @@ const Profile = () => {
       setNewCity('');
     } catch (err) {
       console.error(err);
-      // Mock local addition for demo
-      const mockAddr = {
-        id: Date.now(),
-        recipient: newRecipient,
-        phone: newPhone,
-        line: newLine,
-        city: newCity,
-        isDefault: addresses.length === 0
-      };
-      setAddresses(prev => [...prev, mockAddr]);
-      setNewRecipient('');
-      setNewPhone('');
-      setNewLine('');
-      setNewCity('');
+      setAddrMsg(getApiErrorMessage(err, 'Không thể thêm địa chỉ.'));
     }
   };
 
@@ -121,8 +109,8 @@ const Profile = () => {
     try {
       await api.delete(`/auth/me/addresses/${id}`);
       setAddresses(prev => prev.filter(a => a.id !== id));
-    } catch {
-      setAddresses(prev => prev.filter(a => a.id !== id));
+    } catch (err) {
+      setAddrMsg(getApiErrorMessage(err, 'Không thể xóa địa chỉ.'));
     }
   };
 

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useCart } from '../../context/CartContext';
 import { Lock, Mail, AlertCircle, Sparkles } from 'lucide-react';
 
 const Login = () => {
@@ -11,7 +10,6 @@ const Login = () => {
   const [submitting, setSubmitting] = useState(false);
   
   const { login } = useAuth();
-  const { mergeCartOnLogin } = useCart();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -26,8 +24,6 @@ const Login = () => {
 
     const result = await login(email, password);
     if (result.success) {
-      // Automatically merge cart on login
-      await mergeCartOnLogin();
       navigate('/');
     } else {
       setErrorMsg(result.message);

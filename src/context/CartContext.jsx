@@ -1,184 +1,199 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import { useAuth } from './AuthContext';
+import { getApiErrorMessage } from '../utils/apiError';
+import {
+  emptyCart,
+  getGuestCartItemsForLogin,
+  normalizeCartResponse,
+  recalculateGuestCartFromItems,
+} from '../utils/cartHelpers';
 
 const CartContext = createContext(null);
 
+const recalculateGuestCart = (items) => {
+  const cart = recalculateGuestCartFromItems(items);
+  localStorage.setItem('guestCart', JSON.stringify(cart));
+  return cart;
+};
+
 export const CartProvider = ({ children }) => {
   const { isAuthenticated } = useAuth();
-  const [cart, setCart] = useState({ items: [], subtotal: 0 });
+  const [cart, setCart] = useState(emptyCart());
   const [loading, setLoading] = useState(false);
 
-  // Load cart on authentication state change
-  useEffect(() => {
-    loadCart();
-  }, [isAuthenticated]);
-
-  const loadCart = async () => {
+  const loadCart = useCallback(async () => {
     setLoading(true);
     if (isAuthenticated) {
       try {
+        const guestItems = getGuestCartItemsForLogin();
+        if (guestItems?.length) {
+          for (const item of guestItems) {
+            await api.post('/cart/items', { bookId: item.bookId, quantity: item.quantity });
+          }
+          localStorage.removeItem('guestCart');
+        }
+
         const response = await api.get('/cart');
-        setCart(response.data);
+        const normalized = normalizeCartResponse(response.data);
+        setCart(normalized);
+        return normalized;
       } catch (error) {
         console.error('Failed to fetch user cart:', error);
+        const empty = emptyCart();
+        setCart(empty);
+        return empty;
       } finally {
         setLoading(false);
       }
-    } else {
-      // Load guest cart from localStorage
-      const guestCartData = localStorage.getItem('guestCart');
-      if (guestCartData) {
-        try {
-          const parsed = JSON.parse(guestCartData);
-          setCart(parsed);
-        } catch {
-          localStorage.removeItem('guestCart');
-          setCart({ items: [], subtotal: 0 });
-        }
-      } else {
-        setCart({ items: [], subtotal: 0 });
-      }
-      setLoading(false);
     }
-  };
 
-  // Merge guest cart to user cart after successful login
-  const mergeCartOnLogin = async () => {
     const guestCartData = localStorage.getItem('guestCart');
-    if (!guestCartData) return;
-
-    try {
-      const parsed = JSON.parse(guestCartData);
-      if (parsed.items && parsed.items.length > 0) {
-        // Prepare items for backend merge
-        const itemsToMerge = parsed.items.map(item => ({
-          bookId: item.book.id,
-          quantity: item.quantity
-        }));
-
-        // Call merge endpoint
-        const response = await api.post('/cart/merge', { items: itemsToMerge });
-        setCart(response.data);
+    if (guestCartData) {
+      try {
+        const normalized = normalizeCartResponse(JSON.parse(guestCartData));
+        setCart(normalized);
+        return normalized;
+      } catch {
+        localStorage.removeItem('guestCart');
       }
-      // Clear guest cart after successful merge
-      localStorage.removeItem('guestCart');
-    } catch (error) {
-      console.error('Failed to merge guest cart on login:', error);
-      // Fallback: load whatever cart the user has on the backend
-      loadCart();
     }
-  };
 
-  // Helper to update guest cart subtotal locally
-  const recalculateGuestCart = (items) => {
-    const subtotal = items.reduce((sum, item) => sum + (item.book.price * item.quantity), 0);
-    const newCart = { items, subtotal };
-    setCart(newCart);
-    localStorage.setItem('guestCart', JSON.stringify(newCart));
-  };
+    const empty = emptyCart();
+    setCart(empty);
+    setLoading(false);
+    return empty;
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    loadCart();
+  }, [loadCart]);
+
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      if (event.persisted && isAuthenticated) {
+        loadCart();
+      }
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, [isAuthenticated, loadCart]);
 
   const addToCart = async (book, quantity = 1) => {
     setLoading(true);
     if (isAuthenticated) {
       try {
         const response = await api.post('/cart/items', { bookId: book.id, quantity });
-        setCart(response.data);
+        setCart(normalizeCartResponse(response.data));
         return { success: true };
       } catch (error) {
         return {
           success: false,
-          message: error.response?.data?.message || 'Không thể thêm sản phẩm vào giỏ hàng.',
+          message: getApiErrorMessage(error, 'Không thể thêm sản phẩm vào giỏ hàng.'),
         };
       } finally {
         setLoading(false);
       }
-    } else {
-      // Guest logic
-      const items = [...cart.items];
-      const existingItemIndex = items.findIndex(item => item.book.id === book.id);
-
-      if (existingItemIndex > -1) {
-        const newQty = items[existingItemIndex].quantity + quantity;
-        if (newQty > book.stock) {
-          setLoading(false);
-          return { success: false, message: `Số lượng vượt quá tồn kho của sách (${book.stock} cuốn).` };
-        }
-        items[existingItemIndex].quantity = newQty;
-      } else {
-        if (quantity > book.stock) {
-          setLoading(false);
-          return { success: false, message: `Số lượng vượt quá tồn kho của sách (${book.stock} cuốn).` };
-        }
-        items.push({ book, quantity });
-      }
-
-      recalculateGuestCart(items);
-      setLoading(false);
-      return { success: true };
     }
-  };
 
-  const updateQuantity = async (itemId, quantity) => {
-    setLoading(true);
-    if (isAuthenticated) {
-      try {
-        const response = await api.put(`/cart/items/${itemId}`, { quantity });
-        setCart(response.data);
-        return { success: true };
-      } catch (error) {
-        return {
-          success: false,
-          message: error.response?.data?.message || 'Không thể cập nhật số lượng.',
-        };
-      } finally {
+    const items = [...cart.items];
+    const existingItemIndex = items.findIndex((item) => item.bookId === book.id);
+
+    if (existingItemIndex > -1) {
+      const newQty = items[existingItemIndex].quantity + quantity;
+      if (newQty > book.stock) {
         setLoading(false);
+        return { success: false, message: `Số lượng vượt quá tồn kho của sách (${book.stock} cuốn).` };
       }
+      items[existingItemIndex] = {
+        ...items[existingItemIndex],
+        quantity: newQty,
+        lineTotal: items[existingItemIndex].unitPrice * newQty,
+      };
     } else {
-      // Guest logic: itemId represents bookId in guest context
-      const items = cart.items.map(item => {
-        if (item.book.id === itemId) {
-          return { ...item, quantity };
-        }
-        return item;
+      if (quantity > book.stock) {
+        setLoading(false);
+        return { success: false, message: `Số lượng vượt quá tồn kho của sách (${book.stock} cuốn).` };
+      }
+      items.push({
+        bookId: book.id,
+        title: book.title,
+        author: book.author,
+        unitPrice: book.price,
+        quantity,
+        lineTotal: book.price * quantity,
+        active: true,
+        book,
       });
-      recalculateGuestCart(items);
-      setLoading(false);
-      return { success: true };
     }
+
+    setCart(recalculateGuestCart(items));
+    setLoading(false);
+    return { success: true };
   };
 
-  const removeFromCart = async (itemId) => {
+  const updateQuantity = async (bookId, quantity) => {
     setLoading(true);
     if (isAuthenticated) {
       try {
-        const response = await api.delete(`/cart/items/${itemId}`);
-        setCart(response.data);
+        const response = await api.put(`/cart/items/${bookId}`, { bookId, quantity });
+        setCart(normalizeCartResponse(response.data));
         return { success: true };
       } catch (error) {
         return {
           success: false,
-          message: error.response?.data?.message || 'Không thể xóa sản phẩm khỏi giỏ hàng.',
+          message: getApiErrorMessage(error, 'Không thể cập nhật số lượng.'),
         };
       } finally {
         setLoading(false);
       }
-    } else {
-      // Guest logic: itemId represents bookId in guest context
-      const items = cart.items.filter(item => item.book.id !== itemId);
-      recalculateGuestCart(items);
-      setLoading(false);
-      return { success: true };
     }
+
+    const items = cart.items.map((item) => {
+      if (item.bookId === bookId) {
+        return {
+          ...item,
+          quantity,
+          lineTotal: item.unitPrice * quantity,
+        };
+      }
+      return item;
+    });
+    setCart(recalculateGuestCart(items));
+    setLoading(false);
+    return { success: true };
+  };
+
+  const removeFromCart = async (bookId) => {
+    setLoading(true);
+    if (isAuthenticated) {
+      try {
+        const response = await api.delete(`/cart/items/${bookId}`);
+        setCart(normalizeCartResponse(response.data));
+        return { success: true };
+      } catch (error) {
+        return {
+          success: false,
+          message: getApiErrorMessage(error, 'Không thể xóa sản phẩm khỏi giỏ hàng.'),
+        };
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    const items = cart.items.filter((item) => item.bookId !== bookId);
+    setCart(recalculateGuestCart(items));
+    setLoading(false);
+    return { success: true };
   };
 
   const clearCart = () => {
     if (isAuthenticated) {
-      // Assuming backend has clear cart or we can load empty cart
-      setCart({ items: [], subtotal: 0 });
+      setCart(emptyCart());
     } else {
       localStorage.removeItem('guestCart');
-      setCart({ items: [], subtotal: 0 });
+      setCart(emptyCart());
     }
   };
 
@@ -189,7 +204,6 @@ export const CartProvider = ({ children }) => {
     updateQuantity,
     removeFromCart,
     clearCart,
-    mergeCartOnLogin,
     refetchCart: loadCart,
   };
 

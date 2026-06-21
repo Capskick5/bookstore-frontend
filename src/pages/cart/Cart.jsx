@@ -10,18 +10,15 @@ const Cart = () => {
 
   const handleQuantityChange = async (item, newQty) => {
     if (newQty < 1) return;
-    
-    // For guest cart, itemId is bookId. For member cart, it is cartItem.id
-    const itemId = isAuthenticated ? item.id : item.book.id;
-    const res = await updateQuantity(itemId, newQty, item.book.id);
+
+    const res = await updateQuantity(item.bookId, newQty);
     if (!res.success) {
       alert(res.message);
     }
   };
 
   const handleRemoveItem = async (item) => {
-    const itemId = isAuthenticated ? item.id : item.book.id;
-    const res = await removeFromCart(itemId, item.book.id);
+    const res = await removeFromCart(item.bookId);
     if (!res.success) {
       alert(res.message);
     }
@@ -29,7 +26,6 @@ const Cart = () => {
 
   const handleCheckout = () => {
     if (!isAuthenticated) {
-      // Prompt user to log in before checking out
       alert('Vui lòng đăng nhập để thực hiện thanh toán.');
       navigate('/login');
     } else {
@@ -46,23 +42,25 @@ const Cart = () => {
           <ShoppingBag size={64} className="text-gray-300 dark:text-gray-600 mb-4" />
           <h3>Giỏ hàng trống</h3>
           <p>Bạn chưa thêm sản phẩm nào vào giỏ hàng.</p>
-          <Link to="/" className="btn btn-primary mt-4">Tiếp tục mua sắm</Link>
+          <Link to="/" className="btn btn-primary mt-4">
+            Tiếp tục mua sắm
+          </Link>
         </div>
       ) : (
         <div className="cart-container">
           <div className="cart-items-list">
             {cart.items.map((item) => (
-              <div key={item.id || item.book.id} className="cart-item-card">
+              <div key={item.bookId} className="cart-item-card">
                 <img
                   src={item.book.coverUrl || 'https://via.placeholder.com/100x150?text=No+Cover'}
                   alt={item.book.title}
                   className="cart-item-cover"
                 />
-                
+
                 <div className="cart-item-details">
                   <h4 className="cart-item-title">{item.book.title}</h4>
                   <p className="cart-item-author">Tác giả: {item.book.author}</p>
-                  <p className="cart-item-price">{item.book.price.toLocaleString('vi-VN')} đ</p>
+                  <p className="cart-item-price">{item.unitPrice.toLocaleString('vi-VN')} đ</p>
                 </div>
 
                 <div className="cart-item-actions">
@@ -99,7 +97,7 @@ const Cart = () => {
 
           <div className="cart-summary-card">
             <h3>Tóm tắt đơn hàng</h3>
-            
+
             <div className="summary-row">
               <span>Tạm tính ({cart.items.reduce((s, i) => s + i.quantity, 0)} sản phẩm)</span>
               <span className="font-semibold">{cart.subtotal.toLocaleString('vi-VN')} đ</span>

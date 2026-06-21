@@ -1,38 +1,22 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../services/api';
-import { Calendar, Trash2 } from 'lucide-react';
-
-const MOCK_ORDERS = [
-  {
-    id: 101,
-    createdAt: '2026-06-12T10:30:00Z',
-    status: 'PENDING',
-    total: 109000,
-    paymentMethod: 'VNPAY',
-    voucherCode: null,
-    pointsUsed: 0,
-    items: [
-      { id: 1, titleSnapshot: 'Nhà Giả Kim', unitPrice: 79000, quantity: 1 }
-    ]
-  },
-  {
-    id: 99,
-    createdAt: '2026-06-08T15:45:00Z',
-    status: 'DELIVERED',
-    total: 215000,
-    paymentMethod: 'VNPAY',
-    voucherCode: 'WELCOME10',
-    pointsUsed: 0,
-    items: [
-      { id: 2, titleSnapshot: 'Đắc Nhân Tâm', unitPrice: 86000, quantity: 2 },
-      { id: 6, titleSnapshot: 'Bắt Trẻ Đồng Xanh', unitPrice: 68000, quantity: 1 }
-    ]
-  }
-];
+import { getApiErrorMessage } from '../../utils/apiError';
+import {
+  canCancelOrder,
+  formatCurrency,
+  getOrderStatusBadgeClass,
+  shouldOpenPaymentInNewTab,
+  translateOrderStatus,
+  triggerMockPayment,
+} from '../../utils/orderHelpers';
+import { Calendar, Eye, Trash2 } from 'lucide-react';
 
 const OrderHistory = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [payingOrderId, setPayingOrderId] = useState(null);
 
   useEffect(() => {
     fetchOrders();
@@ -40,19 +24,37 @@ const OrderHistory = () => {
 
   const fetchOrders = async () => {
     setLoading(true);
+    setError('');
     try {
-      const response = await api.get('/orders');
-      const ordersData = response.data.content || response.data;
-      if (ordersData && ordersData.length > 0) {
-        setOrders(ordersData);
-      } else {
-        setOrders(MOCK_ORDERS);
-      }
-    } catch (error) {
-      console.warn('Failed to fetch orders, using mock data:', error);
-      setOrders(MOCK_ORDERS);
+      const response = await api.get('/orders', {
+        params: { page: 0, size: 20 },
+      });
+      setOrders(response.data.items || []);
+    } catch (err) {
+      console.error('Failed to fetch orders:', err);
+      setOrders([]);
+      setError(getApiErrorMessage(err, 'Không thể tải lịch sử đơn hàng.'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handlePayNow = async (order) => {
+    if (!order.paymentUrl) return;
+
+    if (shouldOpenPaymentInNewTab(order.paymentMethod)) {
+      window.open(order.paymentUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    setPayingOrderId(order.id);
+    try {
+      await triggerMockPayment(order.paymentUrl);
+      await fetchOrders();
+    } catch (err) {
+      alert(getApiErrorMessage(err, 'Không thể hoàn tất thanh toán mock.'));
+    } finally {
+      setPayingOrderId(null);
     }
   };
 
@@ -63,32 +65,8 @@ const OrderHistory = () => {
       await api.post(`/orders/${orderId}/cancel`);
       alert('Đơn hàng của bạn đã được hủy thành công!');
       fetchOrders();
-    } catch (error) {
-      console.error('Cancel order failed:', error);
-      // Fallback local modification for demo
-      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'CANCELLED' } : o));
-      alert('Hủy đơn hàng thành công (Bản thử nghiệm simulated cancel)!');
-    }
-  };
-
-  const getStatusBadgeClass = (status) => {
-    switch (status?.toUpperCase()) {
-      case 'DELIVERED': return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300';
-      case 'PENDING': return 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
-      case 'PAID': return 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300';
-      case 'CANCELLED': return 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300';
-      default: return 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300';
-    }
-  };
-
-  const translateStatus = (status) => {
-    switch (status?.toUpperCase()) {
-      case 'PENDING': return 'Đang xử lý';
-      case 'PAID': return 'Đã thanh toán';
-      case 'SHIPPED': return 'Đang vận chuyển';
-      case 'DELIVERED': return 'Đã giao hàng';
-      case 'CANCELLED': return 'Đã hủy';
-      default: return status;
+    } catch (err) {
+      alert(getApiErrorMessage(err, 'Không thể hủy đơn hàng.'));
     }
   };
 
@@ -101,51 +79,91 @@ const OrderHistory = () => {
           <div className="spinner"></div>
           <p>Đang tải danh sách đơn hàng...</p>
         </div>
+      ) : error ? (
+        <div className="auth-error-alert">{error}</div>
       ) : orders.length > 0 ? (
         <div className="orders-list">
           {orders.map((order) => (
             <div key={order.id} className="order-card">
               <div className="order-card-header">
                 <div className="order-info-meta">
-                  <span className="order-id">Đơn hàng #{order.id}</span>
+                  <Link to={`/orders/${order.id}`} className="order-id hover:text-primary-600">
+                    Đơn hàng #{order.id}
+                  </Link>
                   <span className="order-date">
                     <Calendar size={14} />
                     {new Date(order.createdAt).toLocaleDateString('vi-VN')}
                   </span>
                 </div>
                 <div className="order-status-actions">
-                  <span className={`status-badge ${getStatusBadgeClass(order.status)}`}>
-                    {translateStatus(order.status)}
+                  <span className={`status-badge ${getOrderStatusBadgeClass(order.status)}`}>
+                    {translateOrderStatus(order.status, order.paymentMethod)}
                   </span>
                 </div>
               </div>
 
               <div className="order-card-body">
                 <div className="order-items-mini-list">
-                  {order.items?.map((item, idx) => (
-                    <div key={idx} className="order-item-row">
-                      <span>{item.titleSnapshot || item.book?.title} <strong className="text-gray-400">x{item.quantity}</strong></span>
-                      <span>{(item.unitPrice * item.quantity).toLocaleString('vi-VN')} đ</span>
+                  {order.items?.slice(0, 3).map((item, idx) => (
+                    <div key={`${order.id}-${item.bookId}-${idx}`} className="order-item-row">
+                      <span>
+                        {item.titleSnapshot}{' '}
+                        <strong className="text-gray-400">x{item.quantity}</strong>
+                      </span>
+                      <span>{formatCurrency(item.unitPrice * item.quantity)}</span>
                     </div>
                   ))}
+                  {order.items?.length > 3 && (
+                    <p className="text-xs text-gray-500 mt-2">
+                      +{order.items.length - 3} sản phẩm khác
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div className="order-card-footer">
                 <div className="order-total-payment">
-                  <span>Phương thức: <strong>{order.paymentMethod}</strong></span>
+                  {order.voucherCode && (
+                    <span className="mr-4">
+                      Voucher: <strong>{order.voucherCode}</strong>
+                    </span>
+                  )}
+                  {order.pointsUsed > 0 && (
+                    <span className="mr-4">
+                      Điểm dùng: <strong>{order.pointsUsed}</strong>
+                    </span>
+                  )}
                   <span className="text-lg font-bold ml-4">
-                    Tổng cộng: <span className="text-primary-600 dark:text-primary-400">{order.total.toLocaleString('vi-VN')} đ</span>
+                    Tổng cộng:{' '}
+                    <span className="text-primary-600 dark:text-primary-400">
+                      {formatCurrency(order.total)}
+                    </span>
                   </span>
                 </div>
 
-                {(order.status === 'PENDING' || order.status === 'PAID') && (
+                <Link to={`/orders/${order.id}`} className="btn btn-outline btn-sm mr-2">
+                  <Eye size={16} />
+                  <span>Chi tiết</span>
+                </Link>
+
+                {order.paymentUrl && order.status === 'PENDING' && (
+                  <button
+                    type="button"
+                    onClick={() => handlePayNow(order)}
+                    disabled={payingOrderId === order.id}
+                    className="btn btn-primary btn-sm mr-2"
+                  >
+                    {payingOrderId === order.id ? 'Đang thanh toán...' : 'Thanh toán ngay'}
+                  </button>
+                )}
+
+                {canCancelOrder(order.status) && (
                   <button
                     onClick={() => handleCancelOrder(order.id)}
                     className="btn btn-outline btn-icon text-red-600 border-red-200 hover:bg-red-50 dark:hover:bg-red-950"
                   >
                     <Trash2 size={16} />
-                    <span>Yêu cầu Hủy</span>
+                    <span>Yêu cầu hủy</span>
                   </button>
                 )}
               </div>
@@ -155,6 +173,9 @@ const OrderHistory = () => {
       ) : (
         <div className="empty-orders-state">
           <p>Bạn chưa thực hiện bất kỳ đơn hàng nào.</p>
+          <Link to="/" className="btn btn-primary mt-4">
+            Mua sắm ngay
+          </Link>
         </div>
       )}
     </div>
