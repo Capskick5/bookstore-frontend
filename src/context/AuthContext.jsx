@@ -87,7 +87,34 @@ export const AuthProvider = ({ children }) => {
       setLoading(false);
       return {
         success: false,
-        message: getApiErrorMessage(error, 'Đăng ký thất bại. Email có thể đã tồn tại.'),
+        message: getApiErrorMessage(error, 'Không thể gửi mã xác minh. Email có thể đã được sử dụng.'),
+      };
+    }
+  };
+
+  const verifyRegistration = async (email, otp) => {
+    setLoading(true);
+    try {
+      await api.post('/auth/register/verify', { email, otp });
+      setLoading(false);
+      return { success: true };
+    } catch (error) {
+      setLoading(false);
+      return {
+        success: false,
+        message: getApiErrorMessage(error, 'Mã xác minh không hợp lệ hoặc đã hết hạn.'),
+      };
+    }
+  };
+
+  const resendRegistrationOtp = async (email) => {
+    try {
+      await api.post('/auth/register/resend', { email });
+      return { success: true };
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, 'Không thể gửi lại mã xác minh.'),
       };
     }
   };
@@ -143,6 +170,8 @@ export const AuthProvider = ({ children }) => {
     isAdmin: user?.role === 'ADMIN',
     login,
     register,
+    verifyRegistration,
+    resendRegistrationOtp,
     logout,
     updateProfile,
     uploadAvatar,
