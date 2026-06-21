@@ -12,6 +12,7 @@ import OrderDetail from '../pages/orders/OrderDetail';
 import Dashboard from '../pages/admin/Dashboard';
 import AdminOrders from '../pages/admin/AdminOrders';
 import AdminCatalog from '../pages/admin/AdminCatalog';
+import AdminUsers from '../pages/admin/AdminUsers';
 import Layout from '../components/Layout';
 
 // Guard component for logged-in customers
@@ -115,6 +116,16 @@ const AppRouter = () => {
           <AdminRoute>
             <Layout>
               <AdminOrders />
+            </Layout>
+          </AdminRoute>
+        }
+      />
+      <Route
+        path="/admin/users"
+        element={
+          <AdminRoute>
+            <Layout>
+              <AdminUsers />
             </Layout>
           </AdminRoute>
         }

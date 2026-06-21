@@ -153,6 +153,9 @@ const Dashboard = () => {
               <Link to="/admin/orders" className="btn btn-outline text-white border-white hover:bg-white hover:text-primary-700 text-xs">
                 Quản lý Đơn hàng
               </Link>
+              <Link to="/admin/users" className="btn btn-outline text-white border-white hover:bg-white hover:text-primary-700 text-xs">
+                Quản lý Người dùng
+              </Link>
             </div>
           </div>
           <div className="absolute right-[-20px] bottom-[-20px] opacity-10 text-white pointer-events-none">
