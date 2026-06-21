@@ -1,43 +1,58 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { useCart } from '../../context/CartContext';
 import { mapBookResponse } from '../../utils/cartHelpers';
 import { Search, ShoppingCart, Star, Filter, ArrowUpDown } from 'lucide-react';
 
+const SORT_MAP = {
+  title_asc: 'title_asc',
+  price_asc: 'price_asc',
+  price_desc: 'price_desc',
+  rating: 'rating_desc',
+};
+
 const Home = () => {
   const [books, setBooks] = useState([]);
-  const [categories, setCategories] = useState(['Tất cả']);
+  const [categories, setCategories] = useState([{ id: null, name: 'Tất cả' }]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('Tất cả');
+  const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [sortBy, setSortBy] = useState('title_asc');
   const { addToCart } = useCart();
   const [cartFeedback, setCartFeedback] = useState({});
 
-  useEffect(() => {
-    fetchBooks();
-    fetchCategories();
-  }, []);
-
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       const response = await api.get('/categories');
-      const names = (response.data || []).map((category) => category.name);
-      setCategories(['Tất cả', ...names]);
+      const items = (response.data || []).map((category) => ({
+        id: category.id,
+        name: category.name,
+      }));
+      setCategories([{ id: null, name: 'Tất cả' }, ...items]);
     } catch (err) {
       console.warn('Failed to fetch categories:', err);
     }
-  };
+  }, []);
 
-  const fetchBooks = async () => {
+  const fetchBooks = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const response = await api.get('/books', {
-        params: { page: 0, size: 50 },
-      });
+      const params = {
+        page: 0,
+        size: 50,
+        sort: SORT_MAP[sortBy] || 'title_asc',
+      };
+      if (searchTerm.trim()) {
+        params.q = searchTerm.trim();
+      }
+      if (selectedCategoryId) {
+        params.categoryId = selectedCategoryId;
+      }
+
+      const response = await api.get('/books', { params });
       const booksData = response.data?.content || response.data || [];
       setBooks(booksData.map(mapBookResponse));
     } catch (err) {
@@ -47,7 +62,18 @@ const Home = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [searchTerm, selectedCategoryId, sortBy]);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchBooks();
+    }, searchTerm ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [fetchBooks, searchTerm]);
 
   const handleAddToCart = async (book) => {
     const res = await addToCart(book, 1);
@@ -60,27 +86,6 @@ const Home = () => {
       alert(res.message);
     }
   };
-
-  const filteredBooks = books
-    .filter((book) => {
-      const matchesSearch =
-        book.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        book.author.toLowerCase().includes(searchTerm.toLowerCase());
-
-      const matchesCategory =
-        selectedCategory === 'Tất cả' ||
-        book.category === selectedCategory ||
-        book.category?.name === selectedCategory;
-
-      return matchesSearch && matchesCategory;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'title_asc') return a.title.localeCompare(b.title);
-      if (sortBy === 'price_asc') return a.price - b.price;
-      if (sortBy === 'price_desc') return b.price - a.price;
-      if (sortBy === 'rating') return (b.ratingAvg || 0) - (a.ratingAvg || 0);
-      return 0;
-    });
 
   return (
     <div className="home-page">
@@ -111,13 +116,13 @@ const Home = () => {
           <div className="select-container">
             <Filter size={14} className="select-icon" />
             <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
+              value={selectedCategoryId}
+              onChange={(e) => setSelectedCategoryId(e.target.value)}
               className="select-control"
             >
               {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
+                <option key={cat.id ?? 'all'} value={cat.id ?? ''}>
+                  {cat.name}
                 </option>
               ))}
             </select>
@@ -150,9 +155,9 @@ const Home = () => {
           <div className="spinner"></div>
           <p>Đang tải sách...</p>
         </div>
-      ) : filteredBooks.length > 0 ? (
+      ) : books.length > 0 ? (
         <div className="books-grid">
-          {filteredBooks.map((book) => (
+          {books.map((book) => (
             <div key={book.id} className="book-card">
               <Link to={`/books/${book.id}`} className="book-card-image">
                 <img
