@@ -4,14 +4,24 @@ import { ArrowLeft, ShoppingCart, Star, Trash2 } from 'lucide-react';
 import api from '../../services/api';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
-import { mapBookResponse } from '../../utils/cartHelpers';
+import { discountPercent, mapBookResponse } from '../../utils/cartHelpers';
 import { getApiErrorMessage } from '../../utils/apiError';
+
+const metadataRows = (book) => [
+  ['ISBN', book.isbn],
+  ['Nhà xuất bản', book.publisher],
+  ['Năm xuất bản', book.publishedYear],
+  ['Số trang', book.pageCount],
+  ['Ngôn ngữ', book.language],
+  ['Danh mục', book.category],
+].filter(([, value]) => value != null && value !== '');
 
 const BookDetail = () => {
   const { id } = useParams();
   const { addToCart } = useCart();
   const { isAuthenticated, user } = useAuth();
   const [book, setBook] = useState(null);
+  const [relatedBooks, setRelatedBooks] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -25,6 +35,15 @@ const BookDetail = () => {
     setBook(mapBookResponse(response.data));
   };
 
+  const loadRelatedBooks = async () => {
+    try {
+      const response = await api.get(`/books/${id}/related`);
+      setRelatedBooks((response.data || []).map(mapBookResponse));
+    } catch {
+      setRelatedBooks([]);
+    }
+  };
+
   const loadReviews = async () => {
     const response = await api.get(`/books/${id}/reviews`, { params: { page: 0, size: 20 } });
     setReviews(response.data?.content || []);
@@ -33,7 +52,7 @@ const BookDetail = () => {
   useEffect(() => {
     const load = async () => {
       try {
-        await Promise.all([loadBook(), loadReviews()]);
+        await Promise.all([loadBook(), loadReviews(), loadRelatedBooks()]);
       } catch {
         setError('Không tìm thấy sách hoặc sách đã ngừng bán.');
       } finally {
@@ -83,23 +102,92 @@ const BookDetail = () => {
   if (loading) return <div className="loading-container"><div className="spinner" /><p>Đang tải sách...</p></div>;
   if (error) return <div className="empty-state"><p>{error}</p><Link to="/" className="btn btn-primary mt-4">Về cửa hàng</Link></div>;
 
+  const discount = discountPercent(book.price, book.originalPrice);
+  const meta = metadataRows(book);
+
   return (
     <div className="book-detail-page">
       <Link to="/" className="book-detail-back"><ArrowLeft size={18} /> Cửa hàng</Link>
       <div className="book-detail-layout">
-        <div className="book-detail-cover"><img src={book.coverUrl || 'https://via.placeholder.com/300x450?text=No+Cover'} alt={book.title} /></div>
+        <div className="book-detail-cover-wrap">
+          <div className="book-detail-cover">
+            <img src={book.coverUrl || 'https://via.placeholder.com/300x450?text=No+Cover'} alt={book.title} />
+            {discount != null && <span className="book-discount-badge">-{discount}%</span>}
+          </div>
+          {book.soldCount > 0 && (
+            <span className="book-sold-badge">Đã bán {book.soldCount.toLocaleString('vi-VN')}</span>
+          )}
+        </div>
         <div className="book-detail-content">
           <span className="book-category">{book.category}</span>
           <h1>{book.title}</h1>
           <p className="book-detail-author">Tác giả: {book.author}</p>
-          <div className="book-rating"><Star size={16} className="star-icon fill-amber-500 text-amber-500" /><span>{book.ratingAvg ? book.ratingAvg.toFixed(1) : 'Chưa đánh giá'}</span></div>
-          <p className="book-detail-description">{book.description || 'Chưa có mô tả cho sách này.'}</p>
+          <div className="book-rating">
+            <Star size={16} className="star-icon fill-amber-500 text-amber-500" />
+            <span>{book.ratingAvg ? book.ratingAvg.toFixed(1) : 'Chưa đánh giá'}</span>
+          </div>
+          <div className="book-detail-pricing">
+            <strong>{book.price.toLocaleString('vi-VN')} đ</strong>
+            {book.originalPrice != null && book.originalPrice > book.price && (
+              <span className="book-original-price">{book.originalPrice.toLocaleString('vi-VN')} đ</span>
+            )}
+          </div>
+          <p className="book-detail-stock">Còn {book.stock} cuốn trong kho</p>
           <div className="book-detail-purchase">
-            <div><strong>{book.price.toLocaleString('vi-VN')} đ</strong><span>Còn {book.stock} cuốn</span></div>
-            <button type="button" className="btn btn-primary" onClick={handleAdd} disabled={adding || book.stock === 0}><ShoppingCart size={18} /> {adding ? 'Đang thêm...' : 'Thêm vào giỏ'}</button>
+            <button type="button" className="btn btn-primary" onClick={handleAdd} disabled={adding || book.stock === 0}>
+              <ShoppingCart size={18} /> {adding ? 'Đang thêm...' : book.stock === 0 ? 'Hết hàng' : 'Thêm vào giỏ'}
+            </button>
           </div>
         </div>
       </div>
+
+      {meta.length > 0 && (
+        <section className="book-metadata-section">
+          <h2>Thông tin sách</h2>
+          <table className="book-metadata-table">
+            <tbody>
+              {meta.map(([label, value]) => (
+                <tr key={label}>
+                  <th>{label}</th>
+                  <td>{value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <section className="book-description-section">
+        <h2>Mô tả</h2>
+        <p className="book-detail-description">{book.description || 'Chưa có mô tả cho sách này.'}</p>
+      </section>
+
+      {relatedBooks.length > 0 && (
+        <section className="related-books-section">
+          <h2>Sách liên quan</h2>
+          <div className="related-books-grid">
+            {relatedBooks.map((related) => {
+              const relatedDiscount = discountPercent(related.price, related.originalPrice);
+              return (
+                <Link key={related.id} to={`/books/${related.id}`} className="related-book-card">
+                  <div className="related-book-cover">
+                    <img
+                      src={related.coverUrl || 'https://via.placeholder.com/120x180?text=No+Cover'}
+                      alt={related.title}
+                    />
+                    {relatedDiscount != null && (
+                      <span className="book-discount-badge book-discount-badge-sm">-{relatedDiscount}%</span>
+                    )}
+                  </div>
+                  <h3>{related.title}</h3>
+                  <p>{related.author}</p>
+                  <span className="related-book-price">{related.price.toLocaleString('vi-VN')} đ</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <section className="book-reviews-section mt-8">
         <h2 className="text-xl font-semibold mb-4">Đánh giá từ khách hàng</h2>
