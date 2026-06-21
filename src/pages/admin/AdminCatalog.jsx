@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, EyeOff, Pencil, Plus, Save, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Pencil, Plus, Save, Trash2, Upload } from 'lucide-react';
 import api from '../../services/api';
 import { getApiErrorMessage } from '../../utils/apiError';
 
 const emptyBook = {
   title: '', author: '', categoryId: '', price: '', originalPrice: '', stock: '',
-  description: '', coverUrl: '', active: true,
+  description: '', coverUrl: '', isbn: '', publisher: '', publishedYear: '', pageCount: '',
+  language: '', active: true,
 };
 
 const emptyVoucher = {
@@ -48,6 +49,7 @@ const AdminCatalog = () => {
   const [editingVoucherId, setEditingVoucherId] = useState(null);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [busy, setBusy] = useState(false);
+  const [coverUploading, setCoverUploading] = useState(false);
 
   const loadData = async () => {
     try {
@@ -133,7 +135,36 @@ const AdminCatalog = () => {
     price: Number(form.price),
     originalPrice: form.originalPrice === '' ? null : Number(form.originalPrice),
     stock: Number(form.stock),
+    isbn: form.isbn?.trim() || null,
+    publisher: form.publisher?.trim() || null,
+    publishedYear: form.publishedYear === '' ? null : Number(form.publishedYear),
+    pageCount: form.pageCount === '' ? null : Number(form.pageCount),
+    language: form.language?.trim() || null,
   });
+
+  const uploadCoverFile = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setCoverUploading(true);
+    setMessage({ type: '', text: '' });
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const response = await api.post('/admin/media/cover', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setBookForm((prev) => ({ ...prev, coverUrl: response.data.url }));
+      notify('Đã tải ảnh bìa lên Cloudinary.');
+    } catch (error) {
+      setMessage({
+        type: 'error',
+        text: getApiErrorMessage(error, 'Không thể tải ảnh. Kiểm tra Cloudinary hoặc dán URL thủ công.'),
+      });
+    } finally {
+      setCoverUploading(false);
+      event.target.value = '';
+    }
+  };
 
   const submitBook = async (event) => {
     event.preventDefault();
@@ -163,6 +194,10 @@ const AdminCatalog = () => {
       title: book.title, author: book.author, categoryId: String(book.category?.id || ''),
       price: String(book.price), originalPrice: book.originalPrice == null ? '' : String(book.originalPrice),
       stock: String(book.stock), description: book.description || '', coverUrl: book.coverUrl || '',
+      isbn: book.isbn || '', publisher: book.publisher || '',
+      publishedYear: book.publishedYear == null ? '' : String(book.publishedYear),
+      pageCount: book.pageCount == null ? '' : String(book.pageCount),
+      language: book.language || '',
       active: book.active,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -174,7 +209,10 @@ const AdminCatalog = () => {
       await api.put(`/admin/books/${book.id}`, bookPayload({
         title: book.title, author: book.author, categoryId: book.category?.id,
         price: book.price, originalPrice: book.originalPrice, stock: book.stock,
-        description: book.description, coverUrl: book.coverUrl, active: !book.active,
+        description: book.description, coverUrl: book.coverUrl,
+        isbn: book.isbn, publisher: book.publisher, publishedYear: book.publishedYear,
+        pageCount: book.pageCount, language: book.language,
+        active: !book.active,
       }));
       notify(book.active ? 'Đã ẩn sách khỏi cửa hàng.' : 'Đã hiện lại sách.');
       await loadData();
@@ -340,7 +378,22 @@ const AdminCatalog = () => {
             <input type="number" min="0" value={bookForm.price} onChange={(e) => setBookForm({ ...bookForm, price: e.target.value })} placeholder="Giá bán" required />
             <input type="number" min="0" value={bookForm.originalPrice} onChange={(e) => setBookForm({ ...bookForm, originalPrice: e.target.value })} placeholder="Giá gốc" />
             <input type="number" min="0" value={bookForm.stock} onChange={(e) => setBookForm({ ...bookForm, stock: e.target.value })} placeholder="Tồn kho" required />
-            <input value={bookForm.coverUrl} onChange={(e) => setBookForm({ ...bookForm, coverUrl: e.target.value })} placeholder="URL ảnh bìa" />
+            <input value={bookForm.isbn} onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })} placeholder="ISBN" />
+            <input value={bookForm.publisher} onChange={(e) => setBookForm({ ...bookForm, publisher: e.target.value })} placeholder="Nhà xuất bản" />
+            <input type="number" min="1000" value={bookForm.publishedYear} onChange={(e) => setBookForm({ ...bookForm, publishedYear: e.target.value })} placeholder="Năm xuất bản" />
+            <input type="number" min="1" value={bookForm.pageCount} onChange={(e) => setBookForm({ ...bookForm, pageCount: e.target.value })} placeholder="Số trang" />
+            <input value={bookForm.language} onChange={(e) => setBookForm({ ...bookForm, language: e.target.value })} placeholder="Ngôn ngữ" />
+            <div className="admin-cover-upload">
+              <input value={bookForm.coverUrl} onChange={(e) => setBookForm({ ...bookForm, coverUrl: e.target.value })} placeholder="URL ảnh bìa (hoặc upload bên dưới)" />
+              <label className="btn btn-outline btn-sm admin-upload-btn">
+                <Upload size={16} />
+                {coverUploading ? 'Đang tải...' : 'Upload ảnh bìa'}
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadCoverFile} disabled={coverUploading} hidden />
+              </label>
+              {bookForm.coverUrl && (
+                <img src={bookForm.coverUrl} alt="Xem trước bìa sách" className="admin-cover-preview" />
+              )}
+            </div>
             <textarea value={bookForm.description} onChange={(e) => setBookForm({ ...bookForm, description: e.target.value })} placeholder="Mô tả sách" />
             <div className="admin-form-actions">
               <button className="btn btn-primary" disabled={busy}><Save size={16} /> {editingBookId ? 'Lưu thay đổi' : 'Tạo sách'}</button>
