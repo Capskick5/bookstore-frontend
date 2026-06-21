@@ -5,23 +5,18 @@ import { LayoutDashboard, BookOpen, Layers, Users, ShoppingBag, Sparkles, Refres
 
 const Dashboard = () => {
   const [stats, setStats] = useState({
-    totalBooks: 154,
-    totalCategories: 6,
-    totalUsers: 89,
-    totalOrders: 312,
-    totalRevenue: 24590000,
-    topBooks: [
-      { id: 1, title: 'Nhà Giả Kim', soldCount: 45 },
-      { id: 2, title: 'Đắc Nhân Tâm', soldCount: 38 },
-      { id: 3, title: 'Lược Sử Loài Người', soldCount: 29 },
-      { id: 7, title: 'Cha Giàu Cha Nghèo', soldCount: 25 },
-      { id: 4, title: 'Tư Duy Nhanh Và Chậm', soldCount: 18 }
-    ]
+    totalBooks: 0,
+    totalCategories: 0,
+    totalUsers: 0,
+    totalOrders: 0,
+    totalRevenue: 0,
+    topBooks: [],
   });
   
   const [reindexing, setReindexing] = useState(false);
   const [reindexStatus, setReindexStatus] = useState('IDLE'); // IDLE, RUNNING, SUCCESS, FAILED
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [statsError, setStatsError] = useState('');
 
   useEffect(() => {
     fetchStats();
@@ -29,11 +24,13 @@ const Dashboard = () => {
 
   const fetchStats = async () => {
     setLoading(true);
+    setStatsError('');
     try {
       const response = await api.get('/admin/stats');
       setStats(response.data);
     } catch (err) {
-      console.warn('Failed to fetch stats, using mock dashboard stats:', err);
+      setStatsError('Không thể tải số liệu dashboard từ backend.');
+      console.warn('Failed to fetch stats:', err);
     } finally {
       setLoading(false);
     }
@@ -76,6 +73,12 @@ const Dashboard = () => {
           <span>{reindexStatus === 'RUNNING' ? 'Đang Reindexing...' : 'Kích hoạt Reindex RAG'}</span>
         </button>
       </div>
+
+      {statsError && (
+        <div className="bg-red-50 text-red-800 border border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-900 p-3 rounded-lg mb-6 text-sm">
+          {statsError}
+        </div>
+      )}
 
       {loading && (
         <div className="bg-blue-50 text-blue-800 border border-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-900 p-3 rounded-lg mb-6 text-sm">
@@ -169,7 +172,10 @@ const Dashboard = () => {
                 </tr>
               </thead>
               <tbody>
-                {stats.topBooks.map((book, idx) => (
+                {stats.topBooks.length === 0 ? (
+                  <tr><td colSpan={2} className="text-gray-500">Chưa có dữ liệu bán hàng trong 30 ngày gần nhất.</td></tr>
+                ) : (
+                  stats.topBooks.map((book, idx) => (
                   <tr key={book.id}>
                     <td>
                       <span className="font-medium">{idx + 1}. {book.title}</span>
@@ -178,7 +184,8 @@ const Dashboard = () => {
                       <span className="badge badge-primary">{book.soldCount} cuốn</span>
                     </td>
                   </tr>
-                ))}
+                  ))
+                )}
               </tbody>
             </table>
           </div>
