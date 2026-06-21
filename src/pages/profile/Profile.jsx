@@ -2,10 +2,28 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 import { getApiErrorMessage } from '../../utils/apiError';
-import { User, Award, Plus, Trash2, Key, MapPin } from 'lucide-react';
+import { User, Award, Plus, Trash2, Key, MapPin, History, ChevronLeft, ChevronRight } from 'lucide-react';
+
+const POINTS_PAGE_SIZE = 10;
+
+const translatePointReason = (reason) => {
+  switch (reason) {
+    case 'points_redeemed':
+      return 'Đổi điểm';
+    case 'points_refunded':
+      return 'Hoàn điểm';
+    case 'order_delivered':
+      return 'Tích điểm đơn hàng';
+    case 'order_cancelled':
+      return 'Hủy tích điểm';
+    default:
+      return reason || 'Giao dịch điểm';
+  }
+};
 
 const Profile = () => {
   const { user, updateProfile } = useAuth();
+  const [activeTab, setActiveTab] = useState('account');
   
   // Profile update state
   const [fullName, setFullName] = useState(user?.fullName || '');
@@ -25,12 +43,44 @@ const Profile = () => {
   const [newCity, setNewCity] = useState('');
   const [addrMsg, setAddrMsg] = useState('');
 
+  const [pointsHistory, setPointsHistory] = useState([]);
+  const [pointsPage, setPointsPage] = useState(0);
+  const [pointsTotalPages, setPointsTotalPages] = useState(0);
+  const [pointsBalance, setPointsBalance] = useState(null);
+  const [pointsLoading, setPointsLoading] = useState(false);
+  const [pointsError, setPointsError] = useState('');
+
   useEffect(() => {
     if (user) {
       setFullName(user.fullName);
       fetchAddresses();
     }
   }, [user]);
+
+  useEffect(() => {
+    if (activeTab === 'points' && user) {
+      fetchPointsHistory(pointsPage);
+    }
+  }, [activeTab, pointsPage, user]);
+
+  const fetchPointsHistory = async (page) => {
+    setPointsLoading(true);
+    setPointsError('');
+    try {
+      const res = await api.get('/auth/me/points', {
+        params: { page, size: POINTS_PAGE_SIZE },
+      });
+      const data = res.data;
+      setPointsHistory(data.transactions || []);
+      setPointsBalance(data.balance ?? user?.points ?? 0);
+      setPointsTotalPages(data.totalPages ?? 0);
+    } catch (err) {
+      setPointsHistory([]);
+      setPointsError(getApiErrorMessage(err, 'Không thể tải lịch sử điểm.'));
+    } finally {
+      setPointsLoading(false);
+    }
+  };
 
   const fetchAddresses = async () => {
     try {
@@ -127,6 +177,89 @@ const Profile = () => {
       <h2>Tài khoản cá nhân</h2>
 
       {user && (
+        <>
+          <div className="profile-tabs mt-4" role="tablist">
+            <button
+              type="button"
+              className={activeTab === 'account' ? 'active' : ''}
+              onClick={() => setActiveTab('account')}
+            >
+              Thông tin tài khoản
+            </button>
+            <button
+              type="button"
+              className={activeTab === 'points' ? 'active' : ''}
+              onClick={() => setActiveTab('points')}
+            >
+              <History size={14} className="inline mr-1" />
+              Lịch sử điểm
+            </button>
+          </div>
+
+          {activeTab === 'points' && (
+            <div className="profile-section mt-4">
+              <h3>
+                <History size={18} className="inline mr-2" />
+                Lịch sử điểm
+              </h3>
+              <p className="text-sm text-gray-500 mt-1">
+                Số dư hiện tại: <strong>{pointsBalance ?? user.points ?? 0} pts</strong>
+              </p>
+
+              {pointsError && <p className="alert-text error mt-3">{pointsError}</p>}
+
+              {pointsLoading ? (
+                <p className="text-sm text-gray-500 mt-4">Đang tải lịch sử điểm...</p>
+              ) : pointsHistory.length === 0 ? (
+                <p className="text-sm text-gray-500 mt-4">Chưa có giao dịch điểm nào.</p>
+              ) : (
+                <div className="points-history-list mt-4 space-y-2">
+                  {pointsHistory.map((tx) => (
+                    <div key={tx.id} className="points-history-item">
+                      <div>
+                        <p className="font-semibold text-sm">{translatePointReason(tx.reason)}</p>
+                        <p className="text-xs text-gray-500">
+                          {new Date(tx.createdAt).toLocaleString('vi-VN')}
+                          {tx.orderId ? ` · Đơn #${tx.orderId}` : ''}
+                        </p>
+                      </div>
+                      <span className={`points-delta ${tx.delta >= 0 ? 'positive' : 'negative'}`}>
+                        {tx.delta >= 0 ? '+' : ''}{tx.delta} pts
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {pointsTotalPages > 1 && (
+                <div className="profile-pagination mt-4 flex items-center justify-between">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={pointsPage === 0 || pointsLoading}
+                    onClick={() => setPointsPage((p) => Math.max(0, p - 1))}
+                  >
+                    <ChevronLeft size={16} />
+                    Trước
+                  </button>
+                  <span className="text-sm text-gray-500">
+                    Trang {pointsPage + 1} / {pointsTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={pointsPage >= pointsTotalPages - 1 || pointsLoading}
+                    onClick={() => setPointsPage((p) => p + 1)}
+                  >
+                    Sau
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'account' && (
         <div className="profile-dashboard-grid mt-6">
           {/* User Overview Box */}
           <div className="profile-section card-summary-flat text-center">
@@ -298,6 +431,8 @@ const Profile = () => {
             </form>
           </div>
         </div>
+          )}
+        </>
       )}
     </div>
   );

@@ -1061,6 +1061,52 @@ input:focus, select:focus {
   font-size: 0.8rem;
 }
 
+.profile-tabs {
+  display: inline-flex;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.profile-tabs button {
+  border: 0;
+  border-right: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  padding: 0.65rem 1rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.profile-tabs button:last-child { border-right: 0; }
+.profile-tabs button.active { background: var(--primary-500); color: white; }
+
+.points-history-item {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.875rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.points-delta {
+  font-weight: 700;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.points-delta.positive { color: var(--success-600); }
+.points-delta.negative { color: var(--danger-600); }
+
+.profile-pagination .btn-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 /* Admin Dashboard Counters */
 .stats-counters-grid {
   display: grid;
