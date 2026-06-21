@@ -7,16 +7,6 @@ import { getApiErrorMessage } from '../../utils/apiError';
 import { shouldOpenPaymentInNewTab, triggerMockPayment } from '../../utils/orderHelpers';
 import { Ticket, Check, MapPin } from 'lucide-react';
 
-const VOUCHER_HINTS = {
-  SAVE50K: 'Giảm 50.000 đ (đơn tối thiểu 200.000 đ)',
-  SAVE10K: 'Giảm 10.000 đ (đơn tối thiểu 30.000 đ)',
-  MINI5K: 'Giảm 5.000 đ (đơn tối thiểu 20.000 đ)',
-  PERCENT10: 'Giảm 10% tối đa 80.000 đ',
-  TEST20: 'Giảm 20% tối đa 15.000 đ (đơn từ 25.000 đ)',
-  FREESHIP: 'Miễn phí giao hàng',
-  CHEAPSHIP: 'Miễn phí giao hàng (demo giá rẻ)',
-};
-
 const Checkout = () => {
   const { cart, refetchCart, loading: cartLoading } = useCart();
   const { user, refetchProfile } = useAuth();
@@ -29,6 +19,9 @@ const Checkout = () => {
 
   const [voucherCode, setVoucherCode] = useState('');
   const [appliedVoucherCode, setAppliedVoucherCode] = useState('');
+  const [voucherPreview, setVoucherPreview] = useState(null);
+  const [voucherError, setVoucherError] = useState('');
+  const [applyingVoucher, setApplyingVoucher] = useState(false);
   const [pointsToUse, setPointsToUse] = useState(0);
   const [pointsApplied, setPointsApplied] = useState(0);
 
@@ -86,17 +79,37 @@ const Checkout = () => {
   const subtotal = cart.subtotal;
   const maxPointsAllowed = Math.min(user?.points || 0, Math.floor((subtotal * 0.2) / 100));
   const pointsDiscount = pointsApplied * 100;
-  const shippingFee = subtotal - pointsDiscount >= 300000 || appliedVoucherCode === 'FREESHIP'
-    ? 0
-    : 30000;
-  const estimatedTotal = Math.max(0, subtotal - pointsDiscount) + shippingFee;
+  const shippingFee = voucherPreview
+    ? voucherPreview.estimatedShippingFee
+    : subtotal - pointsDiscount >= 300000
+      ? 0
+      : 30000;
+  const voucherDiscount = voucherPreview?.discount || 0;
+  const estimatedTotal = voucherPreview
+    ? voucherPreview.estimatedTotal
+    : Math.max(0, subtotal - pointsDiscount) + shippingFee;
 
-  const handleApplyVoucher = () => {
+  const handleApplyVoucher = async () => {
     const code = voucherCode.trim().toUpperCase();
     if (!code) return;
-    setAppliedVoucherCode(code);
-    setPointsApplied(0);
-    setPointsToUse(0);
+    setApplyingVoucher(true);
+    setVoucherError('');
+    try {
+      const res = await api.post('/vouchers/apply', {
+        code,
+        cartSubtotal: subtotal,
+      });
+      setAppliedVoucherCode(res.data.code);
+      setVoucherPreview(res.data);
+      setPointsApplied(0);
+      setPointsToUse(0);
+    } catch (error) {
+      setAppliedVoucherCode('');
+      setVoucherPreview(null);
+      setVoucherError(getApiErrorMessage(error, 'Không thể áp dụng voucher.'));
+    } finally {
+      setApplyingVoucher(false);
+    }
   };
 
   const handleApplyPoints = (e) => {
@@ -109,6 +122,8 @@ const Checkout = () => {
     setPointsApplied(pts);
     setAppliedVoucherCode('');
     setVoucherCode('');
+    setVoucherPreview(null);
+    setVoucherError('');
   };
 
   const handleCheckoutSubmit = async (e) => {
@@ -295,17 +310,21 @@ const Checkout = () => {
                   onChange={(e) => setVoucherCode(e.target.value)}
                 />
               </div>
-              <button type="button" onClick={handleApplyVoucher} className="btn btn-outline">
-                Áp dụng
+              <button type="button" onClick={handleApplyVoucher} disabled={applyingVoucher} className="btn btn-outline">
+                {applyingVoucher ? 'Đang kiểm tra...' : 'Áp dụng'}
               </button>
             </div>
 
-            {appliedVoucherCode && (
+            {voucherError && <p className="text-red-500 text-xs mt-2">{voucherError}</p>}
+
+            {appliedVoucherCode && voucherPreview && (
               <div className="applied-discount-box mt-2">
                 <Check size={14} className="text-emerald-500" />
                 <span>
-                  Sẽ áp dụng mã <strong>{appliedVoucherCode}</strong>
-                  {VOUCHER_HINTS[appliedVoucherCode] ? ` — ${VOUCHER_HINTS[appliedVoucherCode]}` : ''}
+                  Mã <strong>{appliedVoucherCode}</strong> — {voucherPreview.description}
+                  {voucherPreview.discount > 0 && (
+                    <> (giảm {voucherPreview.discount.toLocaleString('vi-VN')} đ)</>
+                  )}
                 </span>
               </div>
             )}
@@ -357,6 +376,12 @@ const Checkout = () => {
               <span>Tạm tính sách:</span>
               <span>{subtotal.toLocaleString('vi-VN')} đ</span>
             </div>
+            {voucherPreview && voucherPreview.discount > 0 && (
+              <div className="math-row text-emerald-600 font-medium">
+                <span>Giảm từ voucher:</span>
+                <span>-{voucherDiscount.toLocaleString('vi-VN')} đ</span>
+              </div>
+            )}
             {pointsApplied > 0 && (
               <div className="math-row text-emerald-600 font-medium">
                 <span>Giảm từ điểm:</span>
