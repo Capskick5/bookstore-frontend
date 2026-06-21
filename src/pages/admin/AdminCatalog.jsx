@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, EyeOff, Pencil, Plus, Save } from 'lucide-react';
+import { Eye, EyeOff, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import api from '../../services/api';
 import { getApiErrorMessage } from '../../utils/apiError';
 
@@ -20,6 +20,8 @@ const AdminCatalog = () => {
   const [categories, setCategories] = useState([]);
   const [vouchers, setVouchers] = useState([]);
   const [categoryName, setCategoryName] = useState('');
+  const [editingCategoryId, setEditingCategoryId] = useState(null);
+  const [editCategoryName, setEditCategoryName] = useState('');
   const [bookForm, setBookForm] = useState(emptyBook);
   const [editingBookId, setEditingBookId] = useState(null);
   const [voucherForm, setVoucherForm] = useState(emptyVoucher);
@@ -58,6 +60,47 @@ const AdminCatalog = () => {
       await loadData();
     } catch (error) {
       setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể tạo danh mục.') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startEditCategory = (category) => {
+    setEditingCategoryId(category.id);
+    setEditCategoryName(category.name);
+  };
+
+  const cancelEditCategory = () => {
+    setEditingCategoryId(null);
+    setEditCategoryName('');
+  };
+
+  const submitEditCategory = async (event) => {
+    event.preventDefault();
+    if (!editCategoryName.trim() || !editingCategoryId) return;
+    setBusy(true);
+    try {
+      await api.put(`/admin/categories/${editingCategoryId}`, { name: editCategoryName.trim() });
+      cancelEditCategory();
+      notify('Đã cập nhật danh mục.');
+      await loadData();
+    } catch (error) {
+      setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể cập nhật danh mục.') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteCategory = async (category) => {
+    if (!window.confirm(`Xóa danh mục "${category.name}"? Chỉ xóa được khi không còn sách thuộc danh mục.`)) return;
+    setBusy(true);
+    try {
+      await api.delete(`/admin/categories/${category.id}`);
+      if (editingCategoryId === category.id) cancelEditCategory();
+      notify('Đã xóa danh mục.');
+      await loadData();
+    } catch (error) {
+      setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể xóa danh mục. Có thể danh mục đang được sử dụng.') });
     } finally {
       setBusy(false);
     }
@@ -176,7 +219,41 @@ const AdminCatalog = () => {
             <button className="btn btn-primary" disabled={busy}><Plus size={16} /> Tạo danh mục</button>
           </form>
           <div className="admin-list-grid">
-            {categories.map((category) => <div className="admin-list-item" key={category.id}><strong>{category.name}</strong><span>{category.slug}</span></div>)}
+            {categories.map((category) => (
+              <div className="admin-list-item admin-list-item-actions" key={category.id}>
+                {editingCategoryId === category.id ? (
+                  <form onSubmit={submitEditCategory} className="admin-inline-form w-full">
+                    <input
+                      value={editCategoryName}
+                      onChange={(event) => setEditCategoryName(event.target.value)}
+                      placeholder="Tên danh mục"
+                      required
+                    />
+                    <button className="btn btn-primary btn-sm" disabled={busy} type="submit">
+                      <Save size={16} /> Lưu
+                    </button>
+                    <button className="btn btn-outline btn-sm" type="button" disabled={busy} onClick={cancelEditCategory}>
+                      Hủy
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <div>
+                      <strong>{category.name}</strong>
+                      <span>{category.slug}</span>
+                    </div>
+                    <div className="admin-row-actions">
+                      <button type="button" title="Sửa danh mục" onClick={() => startEditCategory(category)}>
+                        <Pencil size={16} />
+                      </button>
+                      <button type="button" title="Xóa danh mục" onClick={() => deleteCategory(category)}>
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
           </div>
         </section>
       )}

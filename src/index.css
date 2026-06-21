@@ -1298,6 +1298,16 @@ input:focus, select:focus {
   background: var(--bg-card);
 }
 
+.admin-list-item-actions {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.admin-list-item-actions .admin-inline-form {
+  flex: 1;
+}
+
 .admin-table-wrap { overflow-x: auto; }
 .admin-row-actions button {
   width: 34px;
