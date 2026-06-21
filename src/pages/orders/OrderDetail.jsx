@@ -42,7 +42,11 @@ const OrderDetail = () => {
   };
 
   const handleCancelOrder = async () => {
-    if (!window.confirm('Bạn có chắc chắn muốn hủy đơn hàng này?')) return;
+    const isPaid = order?.status?.toUpperCase() === 'PAID';
+    const confirmMessage = isPaid
+      ? 'Đơn hàng đã thanh toán. Hủy đơn có thể cần xử lý hoàn tiền. Bạn có chắc chắn muốn hủy?'
+      : 'Bạn có chắc chắn muốn hủy đơn hàng này?';
+    if (!window.confirm(confirmMessage)) return;
 
     setCancelling(true);
     try {
@@ -221,8 +225,14 @@ const OrderDetail = () => {
               className="btn btn-outline btn-icon text-red-600 border-red-200 hover:bg-red-50 dark:hover:bg-red-950"
             >
               <Trash2 size={16} />
-              <span>{cancelling ? 'Đang hủy...' : 'Yêu cầu hủy'}</span>
+              <span>{cancelling ? 'Đang hủy...' : order.status?.toUpperCase() === 'PAID' ? 'Hủy đơn đã thanh toán' : 'Yêu cầu hủy'}</span>
             </button>
+          )}
+
+          {order.status?.toUpperCase() === 'PAID' && canCancelOrder(order.status) && (
+            <p className="text-xs text-gray-500 mt-3 w-full">
+              Đơn đã thanh toán vẫn có thể hủy trước khi được giao. Điểm tích lũy (nếu có) sẽ được hoàn lại theo chính sách.
+            </p>
           )}
 
           {order.status === 'PENDING' && isCodOrder(order) && (

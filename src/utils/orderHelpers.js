@@ -50,8 +50,10 @@ export const translatePaymentMethod = (paymentMethod) => {
   }
 };
 
-export const canCancelOrder = (status) =>
-  status === 'PENDING' || status === 'PAID';
+export const canCancelOrder = (status) => {
+  const normalized = status?.toUpperCase();
+  return normalized === 'PENDING' || normalized === 'PAID';
+};
 
 export const formatCurrency = (amount) =>
   (amount ?? 0).toLocaleString('vi-VN') + ' đ';
