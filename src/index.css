@@ -1051,6 +1051,24 @@ input:focus, select:focus {
   color: var(--danger-500);
 }
 
+.edit-address-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.25rem;
+  transition: var(--transition-fast);
+}
+
+.edit-address-btn:hover {
+  color: var(--primary-600);
+}
+
+.address-edit-actions .btn-sm {
+  display: inline-flex;
+  align-items: center;
+}
+
 .alert-text.success {
   color: var(--success-600);
   font-size: 0.8rem;

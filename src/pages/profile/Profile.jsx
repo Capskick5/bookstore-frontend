@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 import { getApiErrorMessage } from '../../utils/apiError';
-import { User, Award, Plus, Trash2, Key, MapPin, History, ChevronLeft, ChevronRight } from 'lucide-react';
+import { User, Award, Plus, Trash2, Key, MapPin, History, ChevronLeft, ChevronRight, Pencil, Star, X } from 'lucide-react';
 
 const POINTS_PAGE_SIZE = 10;
 
@@ -42,6 +42,12 @@ const Profile = () => {
   const [newLine, setNewLine] = useState('');
   const [newCity, setNewCity] = useState('');
   const [addrMsg, setAddrMsg] = useState('');
+  const [editingAddressId, setEditingAddressId] = useState(null);
+  const [editRecipient, setEditRecipient] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editLine, setEditLine] = useState('');
+  const [editCity, setEditCity] = useState('');
+  const [editIsDefault, setEditIsDefault] = useState(false);
 
   const [pointsHistory, setPointsHistory] = useState([]);
   const [pointsPage, setPointsPage] = useState(0);
@@ -159,8 +165,85 @@ const Profile = () => {
     try {
       await api.delete(`/auth/me/addresses/${id}`);
       setAddresses(prev => prev.filter(a => a.id !== id));
+      if (editingAddressId === id) {
+        cancelEditAddress();
+      }
     } catch (err) {
       setAddrMsg(getApiErrorMessage(err, 'Không thể xóa địa chỉ.'));
+    }
+  };
+
+  const startEditAddress = (addr) => {
+    setEditingAddressId(addr.id);
+    setEditRecipient(addr.recipient);
+    setEditPhone(addr.phone);
+    setEditLine(addr.line);
+    setEditCity(addr.city);
+    setEditIsDefault(Boolean(addr.isDefault));
+    setAddrMsg('');
+  };
+
+  const cancelEditAddress = () => {
+    setEditingAddressId(null);
+    setEditRecipient('');
+    setEditPhone('');
+    setEditLine('');
+    setEditCity('');
+    setEditIsDefault(false);
+  };
+
+  const handleUpdateAddress = async (e) => {
+    e.preventDefault();
+    setAddrMsg('');
+
+    if (!editRecipient || !editPhone || !editLine || !editCity) {
+      setAddrMsg('Vui lòng nhập đầy đủ các thông tin địa chỉ.');
+      return;
+    }
+
+    try {
+      const response = await api.put(`/auth/me/addresses/${editingAddressId}`, {
+        recipient: editRecipient,
+        phone: editPhone,
+        line: editLine,
+        city: editCity,
+        isDefault: editIsDefault,
+      });
+      setAddresses((prev) => {
+        const updated = prev.map((a) => (a.id === editingAddressId ? response.data : a));
+        if (response.data.isDefault) {
+          return updated.map((a) =>
+            a.id === response.data.id ? a : { ...a, isDefault: false }
+          );
+        }
+        return updated;
+      });
+      cancelEditAddress();
+      setAddrMsg('');
+    } catch (err) {
+      setAddrMsg(getApiErrorMessage(err, 'Không thể cập nhật địa chỉ.'));
+    }
+  };
+
+  const handleSetDefaultAddress = async (addr) => {
+    if (addr.isDefault) return;
+    setAddrMsg('');
+    try {
+      const response = await api.put(`/auth/me/addresses/${addr.id}`, {
+        recipient: addr.recipient,
+        phone: addr.phone,
+        line: addr.line,
+        city: addr.city,
+        isDefault: true,
+      });
+      setAddresses((prev) =>
+        prev.map((a) => ({
+          ...a,
+          isDefault: a.id === response.data.id,
+        }))
+      );
+    } catch (err) {
+      setAddrMsg(getApiErrorMessage(err, 'Không thể đặt địa chỉ mặc định.'));
     }
   };
 
@@ -370,20 +453,95 @@ const Profile = () => {
                 <div className="space-y-3">
                   {addresses.map((addr) => (
                     <div key={addr.id} className="address-item-card">
-                      <div className="address-item-info">
-                        <p className="font-semibold text-sm">
-                          {addr.recipient} {addr.isDefault && <span className="default-address-tag">Mặc định</span>}
-                        </p>
-                        <p className="text-xs text-gray-500">SĐT: {addr.phone}</p>
-                        <p className="text-xs text-gray-400">{addr.line}, {addr.city}</p>
-                      </div>
-                      <button
-                        onClick={() => handleDeleteAddress(addr.id)}
-                        className="delete-address-btn"
-                        title="Xóa địa chỉ"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {editingAddressId === addr.id ? (
+                        <form onSubmit={handleUpdateAddress} className="address-edit-form w-full">
+                          <h4 className="font-semibold text-sm mb-3">Sửa địa chỉ</h4>
+                          <div className="form-row">
+                            <input
+                              type="text"
+                              placeholder="Người nhận"
+                              value={editRecipient}
+                              onChange={(e) => setEditRecipient(e.target.value)}
+                              className="text-xs"
+                              required
+                            />
+                            <input
+                              type="tel"
+                              placeholder="Số điện thoại"
+                              value={editPhone}
+                              onChange={(e) => setEditPhone(e.target.value)}
+                              className="text-xs"
+                              required
+                            />
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="Địa chỉ nhà (Số nhà, đường...)"
+                            value={editLine}
+                            onChange={(e) => setEditLine(e.target.value)}
+                            className="text-xs mt-2 w-full"
+                            required
+                          />
+                          <input
+                            type="text"
+                            placeholder="Tỉnh/Thành phố"
+                            value={editCity}
+                            onChange={(e) => setEditCity(e.target.value)}
+                            className="text-xs mt-2 w-full"
+                            required
+                          />
+                          <label className="flex items-center gap-2 mt-3 text-xs cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={editIsDefault}
+                              onChange={(e) => setEditIsDefault(e.target.checked)}
+                            />
+                            Đặt làm địa chỉ mặc định
+                          </label>
+                          <div className="address-edit-actions mt-3 flex gap-2">
+                            <button type="submit" className="btn btn-primary btn-sm text-xs">Lưu thay đổi</button>
+                            <button type="button" onClick={cancelEditAddress} className="btn btn-outline btn-sm text-xs">
+                              <X size={14} className="inline mr-1" />
+                              Hủy
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="address-item-info">
+                            <p className="font-semibold text-sm">
+                              {addr.recipient} {addr.isDefault && <span className="default-address-tag">Mặc định</span>}
+                            </p>
+                            <p className="text-xs text-gray-500">SĐT: {addr.phone}</p>
+                            <p className="text-xs text-gray-400">{addr.line}, {addr.city}</p>
+                          </div>
+                          <div className="address-item-actions flex gap-1">
+                            {!addr.isDefault && (
+                              <button
+                                onClick={() => handleSetDefaultAddress(addr)}
+                                className="edit-address-btn"
+                                title="Đặt làm mặc định"
+                              >
+                                <Star size={14} />
+                              </button>
+                            )}
+                            <button
+                              onClick={() => startEditAddress(addr)}
+                              className="edit-address-btn"
+                              title="Sửa địa chỉ"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteAddress(addr.id)}
+                              className="delete-address-btn"
+                              title="Xóa địa chỉ"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   ))}
                 </div>
