@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { useCart } from '../../context/CartContext';
-import { mapBookResponse } from '../../utils/cartHelpers';
+import { mapBookResponse, discountPercent } from '../../utils/cartHelpers';
 import { Search, ShoppingCart, Star, Filter, ArrowUpDown } from 'lucide-react';
 
 const SORT_MAP = {
@@ -157,13 +157,16 @@ const Home = () => {
         </div>
       ) : books.length > 0 ? (
         <div className="books-grid">
-          {books.map((book) => (
+          {books.map((book) => {
+            const discount = discountPercent(book.price, book.originalPrice);
+            return (
             <div key={book.id} className="book-card">
               <Link to={`/books/${book.id}`} className="book-card-image">
                 <img
                   src={book.coverUrl || 'https://via.placeholder.com/200x300?text=No+Cover'}
                   alt={book.title}
                 />
+                {discount != null && <span className="book-discount-badge">-{discount}%</span>}
                 {book.stock === 0 && <span className="out-of-stock-label">Hết hàng</span>}
               </Link>
               <div className="book-card-info">
@@ -176,8 +179,17 @@ const Home = () => {
                   <span>{book.ratingAvg ? book.ratingAvg.toFixed(1) : 'Chưa đánh giá'}</span>
                 </div>
 
+                {book.soldCount > 0 && (
+                  <p className="book-sold-count">Đã bán {book.soldCount.toLocaleString('vi-VN')}</p>
+                )}
+
                 <div className="book-card-footer">
-                  <span className="book-price">{book.price.toLocaleString('vi-VN')} đ</span>
+                  <div className="book-price-block">
+                    <span className="book-price">{book.price.toLocaleString('vi-VN')} đ</span>
+                    {book.originalPrice != null && book.originalPrice > book.price && (
+                      <span className="book-original-price">{book.originalPrice.toLocaleString('vi-VN')} đ</span>
+                    )}
+                  </div>
                   <button
                     onClick={() => handleAddToCart(book)}
                     disabled={book.stock === 0}
@@ -189,7 +201,8 @@ const Home = () => {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="empty-state">
