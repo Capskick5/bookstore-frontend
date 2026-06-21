@@ -14,6 +14,26 @@ const emptyVoucher = {
   usageLimit: '', perUserLimit: '1', startsAt: '', endsAt: '', active: true,
 };
 
+const toDatetimeLocal = (iso) => {
+  if (!iso) return '';
+  const date = new Date(iso);
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+const voucherPayload = (form) => ({
+  code: form.code,
+  type: form.type,
+  value: Number(form.value),
+  minOrder: Number(form.minOrder),
+  maxDiscount: form.maxDiscount === '' ? null : Number(form.maxDiscount),
+  usageLimit: form.usageLimit === '' ? null : Number(form.usageLimit),
+  perUserLimit: Number(form.perUserLimit),
+  startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : null,
+  endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
+  active: form.active,
+});
+
 const AdminCatalog = () => {
   const [tab, setTab] = useState('books');
   const [books, setBooks] = useState([]);
@@ -25,6 +45,7 @@ const AdminCatalog = () => {
   const [bookForm, setBookForm] = useState(emptyBook);
   const [editingBookId, setEditingBookId] = useState(null);
   const [voucherForm, setVoucherForm] = useState(emptyVoucher);
+  const [editingVoucherId, setEditingVoucherId] = useState(null);
   const [message, setMessage] = useState({ type: '', text: '' });
   const [busy, setBusy] = useState(false);
 
@@ -168,23 +189,49 @@ const AdminCatalog = () => {
     event.preventDefault();
     setBusy(true);
     try {
-      await api.post('/admin/vouchers', {
-        code: voucherForm.code,
-        type: voucherForm.type,
-        value: Number(voucherForm.value),
-        minOrder: Number(voucherForm.minOrder),
-        maxDiscount: voucherForm.maxDiscount === '' ? null : Number(voucherForm.maxDiscount),
-        usageLimit: voucherForm.usageLimit === '' ? null : Number(voucherForm.usageLimit),
-        perUserLimit: Number(voucherForm.perUserLimit),
-        startsAt: voucherForm.startsAt ? new Date(voucherForm.startsAt).toISOString() : null,
-        endsAt: voucherForm.endsAt ? new Date(voucherForm.endsAt).toISOString() : null,
-        active: voucherForm.active,
-      });
+      const payload = voucherPayload(voucherForm);
+      if (editingVoucherId) {
+        await api.put(`/admin/vouchers/${editingVoucherId}`, payload);
+        notify('Đã cập nhật voucher.');
+      } else {
+        await api.post('/admin/vouchers', payload);
+        notify('Đã tạo voucher.');
+      }
       setVoucherForm(emptyVoucher);
-      notify('Đã tạo voucher.');
+      setEditingVoucherId(null);
       await loadData();
     } catch (error) {
-      setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể tạo voucher.') });
+      setMessage({ type: 'error', text: getApiErrorMessage(error, editingVoucherId ? 'Không thể cập nhật voucher.' : 'Không thể tạo voucher.') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const editVoucher = (voucher) => {
+    setEditingVoucherId(voucher.id);
+    setVoucherForm({
+      code: voucher.code,
+      type: voucher.type,
+      value: String(voucher.value),
+      minOrder: String(voucher.minOrder ?? 0),
+      maxDiscount: voucher.maxDiscount == null ? '' : String(voucher.maxDiscount),
+      usageLimit: voucher.usageLimit == null ? '' : String(voucher.usageLimit),
+      perUserLimit: String(voucher.perUserLimit ?? 1),
+      startsAt: toDatetimeLocal(voucher.startsAt),
+      endsAt: toDatetimeLocal(voucher.endsAt),
+      active: voucher.active !== false,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const toggleVoucherActive = async (voucher) => {
+    setBusy(true);
+    try {
+      await api.patch(`/admin/vouchers/${voucher.id}/active`, { active: !voucher.active });
+      notify(voucher.active ? 'Đã vô hiệu hóa voucher.' : 'Đã kích hoạt lại voucher.');
+      await loadData();
+    } catch (error) {
+      setMessage({ type: 'error', text: getApiErrorMessage(error, 'Không thể đổi trạng thái voucher.') });
     } finally {
       setBusy(false);
     }
@@ -306,10 +353,54 @@ const AdminCatalog = () => {
             <input type="number" min="1" value={voucherForm.perUserLimit} onChange={(e) => setVoucherForm({ ...voucherForm, perUserLimit: e.target.value })} placeholder="Lượt mỗi khách" required />
             <input type="datetime-local" value={voucherForm.startsAt} onChange={(e) => setVoucherForm({ ...voucherForm, startsAt: e.target.value })} aria-label="Bắt đầu" />
             <input type="datetime-local" value={voucherForm.endsAt} onChange={(e) => setVoucherForm({ ...voucherForm, endsAt: e.target.value })} aria-label="Kết thúc" />
-            <div className="admin-form-actions"><button className="btn btn-primary" disabled={busy}><Plus size={16} /> Tạo voucher</button></div>
+            <label className="admin-checkbox-row">
+              <input
+                type="checkbox"
+                checked={voucherForm.active}
+                onChange={(e) => setVoucherForm({ ...voucherForm, active: e.target.checked })}
+              />
+              Kích hoạt voucher
+            </label>
+            <div className="admin-form-actions">
+              <button className="btn btn-primary" disabled={busy}>
+                {editingVoucherId ? <Save size={16} /> : <Plus size={16} />}
+                {editingVoucherId ? 'Lưu thay đổi' : 'Tạo voucher'}
+              </button>
+              {editingVoucherId && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => { setVoucherForm(emptyVoucher); setEditingVoucherId(null); }}
+                >
+                  Hủy sửa
+                </button>
+              )}
+            </div>
           </form>
           <div className="admin-list-grid">
-            {vouchers.map((voucher) => <div className="admin-list-item" key={voucher.id}><strong>{voucher.code}</strong><span>{voucher.type} · đã dùng {voucher.usedCount}/{voucher.usageLimit ?? '∞'}</span></div>)}
+            {vouchers.map((voucher) => (
+              <div className="admin-list-item admin-list-item-actions" key={voucher.id}>
+                <div>
+                  <strong>{voucher.code}</strong>
+                  <span>
+                    {voucher.type} · đã dùng {voucher.usedCount}/{voucher.usageLimit ?? '∞'} · {voucher.active ? 'Đang hoạt động' : 'Đã vô hiệu'}
+                  </span>
+                </div>
+                <div className="admin-row-actions">
+                  <button type="button" title="Sửa voucher" onClick={() => editVoucher(voucher)}>
+                    <Pencil size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    title={voucher.active ? 'Vô hiệu hóa voucher' : 'Kích hoạt voucher'}
+                    onClick={() => toggleVoucherActive(voucher)}
+                    disabled={busy}
+                  >
+                    {voucher.active ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
       )}
